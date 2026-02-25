@@ -3,30 +3,70 @@ WonderTale — Text Mode Session
 
 Handles run_async() per-message loop via gemini-2.5-flash.
 Active when AUDIO_MODE=false (debug/development mode).
+
+StreamingMode.SSE is passed to run_async() so ADK calls Gemini with stream=True.
+This yields real partial=True chunk events followed by one final non-partial event
+that is a full duplicate of all chunks. We:
+  - Forward partial=True events as streaming chunks
+  - Skip text on the non-partial event (it's a duplicate)
+  - Use is_final_response() on that same non-partial event to send turn_complete
+
+Event stream emitted to client:
+  {"type": "thinking"}                                       — processing started
+  {"type": "tool_call",   "name": "<tool>"}                 — agent calling a tool
+  {"type": "tool_result", "name": "<tool>"}                 — tool returned, synthesizing
+  {"type": "transcription", "text": "...", "partial": true} — real streaming chunk
+  {"type": "turn_complete"}                                  — agent turn finished
+  {"type": "error", "message": "..."}                       — error
 """
 
 import json
 import traceback
 
 from fastapi import WebSocket, WebSocketDisconnect
+from google.adk.agents import RunConfig
+from google.adk.agents.run_config import StreamingMode
 from google.genai import types
 
 from services import text_runner
 from sessions.helpers import apply_profile
 
+_SSE_RUN_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
+
 
 async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, content: types.Content) -> None:
-    """Run run_async() and forward all text parts and turn_complete to the client."""
+    """Run run_async() with SSE streaming and forward events to the client."""
+    await ws.send_json({"type": "thinking"})
+
     async for event in text_runner.run_async(
         user_id=user_id,
         session_id=session_id,
         new_message=content,
+        run_config=_SSE_RUN_CONFIG,
     ):
+        # ── Tool calls ────────────────────────────────────────────────
+        for fc in event.get_function_calls():
+            await ws.send_json({"type": "tool_call", "name": fc.name})
+
+        # ── Tool responses ────────────────────────────────────────────
+        for fr in event.get_function_responses():
+            await ws.send_json({"type": "tool_result", "name": fr.name})
+
+        # ── Text content ──────────────────────────────────────────────
         if event.content and event.content.parts:
             for part in event.content.parts:
                 if part.text:
-                    await ws.send_json({"type": "transcription", "text": part.text})
+                    if event.partial:
+                        # Real streaming chunk — forward to client
+                        await ws.send_json({
+                            "type": "transcription",
+                            "text": part.text,
+                            "partial": True,
+                        })
+                    # Non-partial text is the aggregated duplicate of all chunks — skip it.
+                    # turn_complete is sent below via is_final_response().
 
+        # ── Turn complete ─────────────────────────────────────────────
         if event.is_final_response():
             await ws.send_json({"type": "turn_complete"})
 
@@ -47,7 +87,6 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
             msg_type = msg.get("type")
 
             if msg_type == "profile":
-                # apply_profile now returns the context content so we can trigger a greeting
                 profile_content = apply_profile(session, msg, live_queue=None)
                 if profile_content:
                     try:

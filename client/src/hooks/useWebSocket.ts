@@ -10,9 +10,24 @@ import { getUserId } from "../lib/auth";
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 
 export interface WsMessage {
-  type: "transcription" | "turn_complete" | "interrupted" | "session_resumption" | "error";
+  type:
+    | "transcription"
+    | "turn_complete"
+    | "interrupted"
+    | "session_resumption"
+    | "thinking"
+    | "tool_call"
+    | "tool_result"
+    | "error";
+  /** Text content (transcription) */
   text?: string;
+  /** True when the text chunk is still streaming, false/absent when final */
+  partial?: boolean;
+  /** Tool name for tool_call / tool_result events */
+  name?: string;
+  /** Error description */
   message?: string;
+  /** Session resumption token */
   token?: string;
 }
 

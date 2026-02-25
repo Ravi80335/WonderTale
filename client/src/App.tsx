@@ -18,12 +18,16 @@ import SessionScreen from "./components/SessionScreen";
 import "./App.css";
 
 type AppScreen = "onboarding" | "session";
+type AgentStatus = "idle" | "thinking" | "streaming" | "tool";
 
 function App() {
   const [screen, setScreen] = useState<AppScreen>("onboarding");
   const [profile, setProfile] = useState<ChildProfile | null>(null);
   const [transcripts, setTranscripts] = useState<string[]>([]);
   const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
+  const [streamingText, setStreamingText] = useState("");
+  const [activeToolName, setActiveToolName] = useState<string | null>(null);
   const [textInput, setTextInput] = useState("");
   const [resumeToken, setResumeToken] = useState<string | null>(null);
   const audioInitRef = useRef(false);
@@ -38,33 +42,73 @@ function App() {
     },
     onMessage: (msg: WsMessage) => {
       switch (msg.type) {
+        // ── Text-mode status events ──────────────────────────────────
+        case "thinking":
+          setAgentStatus("thinking");
+          break;
+
+        case "tool_call":
+          setAgentStatus("tool");
+          setActiveToolName(msg.name ?? null);
+          break;
+
+        case "tool_result":
+          // Tool returned — agent is now synthesizing the answer
+          setAgentStatus("thinking");
+          setActiveToolName(null);
+          break;
+
+        // ── Transcription (audio mode chunks OR text-mode streaming) ─
         case "transcription":
-          if (msg.text) {
-            setTranscripts((prev) => {
-              const last = prev[prev.length - 1];
-              if (last !== undefined && agentSpeaking && !last.startsWith("🧒")) {
-                return [...prev.slice(0, -1), last + " " + msg.text];
-              }
-              return [...prev, msg.text!];
-            });
+          if (msg.partial === true) {
+            // Streaming chunk — accumulate in streamingText
+            setAgentStatus("streaming");
+            setStreamingText((prev) => prev + (msg.text ?? ""));
+          } else {
+            // Complete segment — audio mode merge logic
+            const incoming = msg.text ?? "";
+            if (incoming) {
+              setTranscripts((prev) => {
+                const last = prev[prev.length - 1];
+                if (last !== undefined && agentSpeaking && !last.startsWith("🧒")) {
+                  return [...prev.slice(0, -1), last + " " + incoming];
+                }
+                return [...prev, incoming];
+              });
+            }
           }
           break;
+
         case "turn_complete":
+          // Flush any accumulated streaming text to the transcript log
+          if (streamingText) {
+            setTranscripts((prev) => [...prev, streamingText]);
+            setStreamingText("");
+          }
           setAgentSpeaking(false);
+          setAgentStatus("idle");
+          setActiveToolName(null);
           break;
+
         case "interrupted":
           clearQueue();
+          setStreamingText("");
           setAgentSpeaking(false);
+          setAgentStatus("idle");
           break;
+
         case "session_resumption":
           if (msg.token) {
             setResumeToken(msg.token);
             sessionStorage.setItem("wondertale_resume_token", msg.token);
           }
           break;
+
         case "error":
           console.error("[Agent Error]", msg.message);
-          setTranscripts((prev) => [...prev, `⚠️ Connection issue. Try again!`]);
+          setStreamingText("");
+          setAgentStatus("idle");
+          setTranscripts((prev) => [...prev, `⚠️ Something went wrong. Try again!`]);
           break;
       }
     },
@@ -146,6 +190,9 @@ function App() {
       status={status}
       isCapturing={isCapturing}
       agentSpeaking={agentSpeaking}
+      agentStatus={agentStatus}
+      streamingText={streamingText}
+      activeToolName={activeToolName}
       transcripts={transcripts}
       textInput={textInput}
       onTextInputChange={setTextInput}

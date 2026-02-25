@@ -3,11 +3,16 @@ import type { ChildProfile } from "./Onboarding";
 import TranscriptPanel from "./TranscriptPanel";
 import SessionControls from "./SessionControls";
 
+type AgentStatus = "idle" | "thinking" | "streaming" | "tool";
+
 interface Props {
   profile: ChildProfile;
   status: ConnectionStatus;
   isCapturing: boolean;
   agentSpeaking: boolean;
+  agentStatus: AgentStatus;
+  streamingText: string;
+  activeToolName: string | null;
   transcripts: string[];
   textInput: string;
   onTextInputChange: (value: string) => void;
@@ -21,6 +26,9 @@ export default function SessionScreen({
   status,
   isCapturing,
   agentSpeaking,
+  agentStatus,
+  streamingText,
+  activeToolName,
   transcripts,
   textInput,
   onTextInputChange,
@@ -64,7 +72,7 @@ export default function SessionScreen({
 
       {/* Main content */}
       <div className="flex-1 flex flex-col items-center justify-center w-full max-w-2xl my-6 gap-4">
-        {/* Status */}
+        {/* Connection status */}
         <div className="flex items-center gap-2 text-sm">
           <span className={`w-2 h-2 rounded-full ${statusDot}`} />
           <span className="text-slate-400">{statusLabel}</span>
@@ -77,12 +85,38 @@ export default function SessionScreen({
 
         <TranscriptPanel
           transcripts={transcripts}
+          streamingText={streamingText}
           isConnected={isConnected}
           profileName={profile.name}
         />
 
-        {/* Speaking indicator */}
-        {agentSpeaking && (
+        {/* Agent activity indicator */}
+        {agentStatus === "thinking" && (
+          <div className="flex items-center gap-2 text-sm text-purple-300">
+            <span className="flex gap-1">
+              {[0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-bounce"
+                  style={{ animationDelay: `${i * 0.15}s` }}
+                />
+              ))}
+            </span>
+            <span>WonderTale is thinking...</span>
+          </div>
+        )}
+
+        {agentStatus === "tool" && (
+          <div className="flex items-center gap-2 text-sm text-amber-300">
+            <span className="animate-spin text-base">🔍</span>
+            <span>
+              {activeToolName ? `Looking up ${activeToolName.replace(/_/g, " ")}...` : "Searching..."}
+            </span>
+          </div>
+        )}
+
+        {/* Audio speaking indicator */}
+        {agentSpeaking && agentStatus === "idle" && (
           <div className="flex items-center gap-1">
             {[...Array(5)].map((_, i) => (
               <div
