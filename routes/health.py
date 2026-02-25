@@ -4,7 +4,7 @@ WonderTale — Health Check Route
 
 from fastapi import APIRouter
 
-from agent import AUDIO_MODE
+from core import AUDIO_MODE
 
 router = APIRouter()
 

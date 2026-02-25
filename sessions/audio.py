@@ -14,8 +14,8 @@ from google.adk.agents import RunConfig
 from google.adk.agents.live_request_queue import LiveRequestQueue
 from google.genai import types
 
-from agent import RUN_CONFIG
-from services import audio_runner
+from core import RUN_CONFIG
+from core import audio_runner
 from sessions.helpers import apply_profile
 
 

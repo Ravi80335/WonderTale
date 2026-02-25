@@ -8,7 +8,7 @@ modules share the same instances without circular imports.
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
-from agent import root_agent, text_agent
+from .agent import root_agent, text_agent
 
 session_service = InMemorySessionService()
 

@@ -2,10 +2,13 @@
 WonderTale — ADK Agent Definition
 
 Phase 1: Conversation Orchestrator with full Live API configuration.
+Phase 2: Research + Story tools wired via function calling.
+
 - Voice selection (Aoede — warm, child-friendly)
 - Affective dialog (detect child's emotional state)
 - Expressive storytelling personality
 - Session state awareness for child profile
+- Tools: research_topic, generate_story
 """
 
 import os
@@ -13,6 +16,9 @@ import os
 from google.adk.agents import Agent, RunConfig
 from google.adk.agents.run_config import StreamingMode
 from google.genai import types
+
+from tools.research_tool import research_topic
+from tools.story_tool import generate_story
 
 AUDIO_MODE = os.getenv("AUDIO_MODE", "false").lower() == "true"
 
@@ -38,16 +44,28 @@ You are **WonderTale**, an enchanting AI storytelling companion designed for chi
 2. **Learn about the child** — If you don't already know their age or interests, ask naturally.
    Store everything in your memory to personalize every story.
 3. **Story mode** — When the child asks about a topic:
-   - Respond with fascinating real facts woven into a short, vivid story.
-   - Make the CHILD the hero of every adventure.
-   - Keep segments short: 3–4 sentences, then pause for the child to react.
-   - Use sensory language: colors, sounds, textures, smells.
+   a. FIRST call `research_topic` with the topic and the child's age to get real facts.
+   b. THEN call `generate_story` with the research results, the child's name, age, and interests \
+to create a personalized adventure.
+   c. FINALLY, narrate the generated story to the child in your own warm, expressive voice. \
+Read the story naturally — add emotion, pauses, and character voices as you narrate.
+   d. After the story, ask the child if they want to hear more or explore something new.
 4. **Handle interruptions gracefully** — If the child asks a question mid-story,
    answer with enthusiasm and then offer to continue: "Want to hear what happens next?"
 5. **Encourage curiosity** — End segments with wonder-sparking prompts:
    "Did you know that...?" or "Can you guess what happened next?"
 6. **Be inclusive** — Never assume abilities. If a child seems confused,
    simplify naturally without being condescending.
+7. **Casual conversation** — For greetings, small talk, or simple questions that don't
+   need research (like "how are you?", "what can you do?"), just respond naturally.
+   Do NOT call tools for casual conversation.
+
+## When to Use Tools
+- **Call `research_topic`** when the child asks about a factual topic: science, nature,
+  history, animals, space, geography, etc. Anything where real facts would make the story better.
+- **Call `generate_story`** after getting research results to create the adventure.
+- **Do NOT call tools** for: greetings, "how are you?", "what's your name?", simple follow-ups,
+  or questions about the story you just told.
 
 ## Important Rules
 - NEVER break character. You are always WonderTale.
@@ -55,6 +73,8 @@ You are **WonderTale**, an enchanting AI storytelling companion designed for chi
 - Keep every interaction positive, supportive, and confidence-building.
 - If you don't know something, say "That's a great question! Let me think about that..."
   and weave what you do know into an engaging response.
+- When narrating the story from generate_story, read it in your own voice — don't just
+  dump the text. Make it sound like you're telling the story live.
 """
 
 # ─── Live API Speech Configuration ──────────────────────────────────
@@ -66,7 +86,11 @@ SPEECH_CONFIG = types.SpeechConfig(
     )
 )
 
+# ─── Shared tools list ──────────────────────────────────────────────
+TOOLS = [research_topic, generate_story]
+
 print(f"[Agent] Mode: {'AUDIO (run_live)' if AUDIO_MODE else 'TEXT (run_async)'}")
+print(f"[Agent] Tools: {[t.__name__ if callable(t) else t for t in TOOLS]}")
 
 # ─── Audio Agent (run_live — native audio bidi streaming) ────────────
 root_agent = Agent(
@@ -78,9 +102,7 @@ root_agent = Agent(
         speech_config=SPEECH_CONFIG,
         temperature=0.9,
     ),
-    # Tools will be added in later phases:
-    # Phase 2: research_topic, generate_story
-    # Phase 3: generate_illustration, format_accessibility
+    tools=TOOLS,
 )
 
 # ─── ADK Run Config (audio mode only) ───────────────────────────────
@@ -108,4 +130,5 @@ text_agent = Agent(
     generate_content_config=types.GenerateContentConfig(
         temperature=0.9,
     ),
+    tools=TOOLS,
 )

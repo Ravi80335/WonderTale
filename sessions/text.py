@@ -28,7 +28,7 @@ from google.adk.agents import RunConfig
 from google.adk.agents.run_config import StreamingMode
 from google.genai import types
 
-from services import text_runner
+from core import text_runner
 from sessions.helpers import apply_profile
 
 _SSE_RUN_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)

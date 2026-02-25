@@ -91,16 +91,39 @@ npm run dev
 
 ```
 WonderTale/
-├── agent.py                # ADK agent definition (voice, personality, config)
-├── main.py                 # FastAPI WebSocket server
+├── main.py                 # FastAPI application entry point
 ├── requirements.txt        # google-adk, fastapi, uvicorn, python-dotenv
 ├── .env.example            # API key template
+│
+├── core/                   # Central agent definitions + service singletons
+│   ├── agent.py            #   Orchestrator agents (voice + text, tools, personality)
+│   └── services.py         #   ADK Runner + SessionService singletons
+│
+├── agents/                 # Phase 2: Sub-agent definitions
+│   ├── research.py         #   Research Agent (gemini-2.5-flash + Google Search)
+│   └── story.py            #   Story Architect (gemini-2.5-flash)
+│
+├── tools/                  # Phase 2: Tool functions for Orchestrator
+│   ├── research_tool.py    #   research_topic() — runs Research Agent
+│   └── story_tool.py       #   generate_story() — runs Story Architect
+│
+├── routes/                 # FastAPI route handlers
+│   ├── health.py           #   GET /health
+│   └── websocket.py        #   WS /ws/session (dispatches audio/text mode)
+│
+├── sessions/               # Session handlers per mode
+│   ├── audio.py            #   Audio mode (run_live bidi streaming)
+│   ├── text.py             #   Text mode (run_async per-message)
+│   └── helpers.py          #   Shared: profile injection
 │
 ├── client/                 # React 19 + TypeScript + Vite 7 + TailwindCSS v4
 │   ├── src/
 │   │   ├── App.tsx                        # Main app (onboarding → session)
 │   │   ├── components/
-│   │   │   └── Onboarding.tsx             # Child profile setup
+│   │   │   ├── Onboarding.tsx             # Child profile setup
+│   │   │   ├── SessionScreen.tsx          # Main session UI
+│   │   │   ├── SessionControls.tsx        # Mic, text input, status
+│   │   │   └── TranscriptPanel.tsx        # Conversation display
 │   │   ├── hooks/
 │   │   │   ├── useWebSocket.ts            # WS connection + auth + resume
 │   │   │   ├── useAudioCapture.ts         # 16kHz PCM mic via AudioWorklet
@@ -111,7 +134,8 @@ WonderTale/
 │   │   └── audio-capture-worklet.js       # AudioWorklet processor
 │   └── index.html
 │
-└── ARCHITECTURE.md         # Full technical design document
+├── ARCHITECTURE.md         # Full technical design document
+└── WonderTale.md           # Product vision & hackathon strategy
 ```
 
 ---
@@ -163,18 +187,22 @@ WonderTale/
 | Client → Server | JSON        | `{ type: "text", text: "..." }`                |
 | Client → Server | JSON        | `{ type: "profile", profile: {...} }`          |
 | Server → Client | Binary      | Raw PCM audio (24kHz, 16-bit, mono)            |
+| Server → Client | JSON        | `{ type: "thinking" }`                         |
+| Server → Client | JSON        | `{ type: "tool_call", name: "..." }`           |
+| Server → Client | JSON        | `{ type: "tool_result", name: "..." }`         |
 | Server → Client | JSON        | `{ type: "transcription", text: "..." }`       |
 | Server → Client | JSON        | `{ type: "turn_complete" }`                    |
 | Server → Client | JSON        | `{ type: "interrupted" }`                      |
 | Server → Client | JSON        | `{ type: "session_resumption", token: "..." }` |
+| Server → Client | JSON        | `{ type: "error", message: "..." }`            |
 
 ---
 
 ## Development Phases
 
 - [x] **Phase 0** — Foundation (FastAPI + WebSocket + React audio pipeline)
-- [x] **Phase 1** — Voice Pipeline (Aoede voice, affective dialog, onboarding, session resumption)
-- [ ] **Phase 2** — Intelligence (Research Agent + Story Architect + function calling)
+- [x] **Phase 1** — Voice Pipeline (Aoede voice, affective dialog, onboarding, session resumption, text mode)
+- [x] **Phase 2** — Intelligence (Research Agent + Story Architect + function calling)
 - [ ] **Phase 3** — Multimodal (Illustrator + Accessibility Adapter + image display)
 - [ ] **Phase 4** — Polish & Demo (Cloud Run deploy, demo script, video recording)
 

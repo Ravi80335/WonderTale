@@ -21,8 +21,8 @@ Server → Client (downstream):
 
 from fastapi import APIRouter, WebSocket
 
-from agent import AUDIO_MODE
-from services import session_service
+from core import AUDIO_MODE
+from core import session_service
 from sessions.audio import audio_mode_session
 from sessions.text import text_mode_session
 
@@ -44,8 +44,15 @@ async def websocket_session(ws: WebSocket):
         state={
             "child_profile": None,
             "current_topic": None,
+            "research_results": None,
             "story_segments": [],
             "current_segment_index": 0,
+            "accessibility_settings": {
+                "dyslexia": False,
+                "adhd": False,
+                "autism": False,
+                "reading_level": "auto",
+            },
         },
     )
 
