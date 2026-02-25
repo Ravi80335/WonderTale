@@ -18,8 +18,11 @@ export interface WsMessage {
     | "thinking"
     | "tool_call"
     | "tool_result"
-    | "error";
-  /** Text content (transcription) */
+    | "error"
+    // Phase 3: multimodal messages
+    | "illustration"
+    | "accessibility_text";
+  /** Text content (transcription / accessibility_text) */
   text?: string;
   /** True when the text chunk is still streaming, false/absent when final */
   partial?: boolean;
@@ -29,6 +32,15 @@ export interface WsMessage {
   message?: string;
   /** Session resumption token */
   token?: string;
+  // ── Phase 3: Illustration fields ─────────────────────────────────────
+  /** Base64-encoded image data */
+  data?: string;
+  /** Accessible alt text for the illustration */
+  alt?: string;
+  /** Which story segment this illustration / text belongs to (0-indexed) */
+  segment_index?: number;
+  /** Total number of story segments */
+  total_segments?: number;
 }
 
 interface UseWebSocketOptions {

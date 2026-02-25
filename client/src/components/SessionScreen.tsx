@@ -1,9 +1,25 @@
+/**
+ * SessionScreen — Active storytelling session view.
+ *
+ * Phase 3: Replaced illustration placeholder with IllustrationCanvas,
+ * added AccessibleText display below the canvas, and wired new props.
+ */
+
 import type { ConnectionStatus } from "../hooks/useWebSocket";
 import type { ChildProfile } from "./Onboarding";
 import TranscriptPanel from "./TranscriptPanel";
 import SessionControls from "./SessionControls";
+import IllustrationCanvas from "./IllustrationCanvas";
+import AccessibleText, { type StorySegment } from "./AccessibleText";
 
 type AgentStatus = "idle" | "thinking" | "streaming" | "tool";
+
+interface IllustrationData {
+  data: string;
+  alt: string;
+  segmentIndex: number;
+  totalSegments: number;
+}
 
 interface Props {
   profile: ChildProfile;
@@ -19,6 +35,10 @@ interface Props {
   onSendText: () => void;
   onToggleMic: () => void;
   onEndSession: () => void;
+  // Phase 3: multimodal props
+  currentIllustration: IllustrationData | null;
+  illustrationLoading: boolean;
+  storySegments: StorySegment[];
 }
 
 export default function SessionScreen({
@@ -35,6 +55,9 @@ export default function SessionScreen({
   onSendText,
   onToggleMic,
   onEndSession,
+  currentIllustration,
+  illustrationLoading,
+  storySegments,
 }: Props) {
   const isConnected = status === "connected";
 
@@ -60,10 +83,12 @@ export default function SessionScreen({
           ? "Connection lost — tap End then reconnect"
           : "Disconnected";
 
+  const hasStory = storySegments.length > 0 || currentIllustration !== null;
+
   return (
-    <div className="min-h-screen bg-linear-to-br from-slate-950 via-indigo-950 to-purple-950 text-white flex flex-col items-center justify-between p-6">
+    <div className="min-h-screen bg-linear-to-br from-slate-950 via-indigo-950 to-purple-950 text-white flex flex-col items-center justify-between p-4 md:p-6">
       {/* Header */}
-      <header className="text-center mt-4">
+      <header className="text-center mt-4 w-full">
         <h1 className="text-4xl font-bold bg-linear-to-r from-amber-300 via-pink-400 to-purple-400 bg-clip-text text-transparent tracking-tight">
           ✨ WonderTale
         </h1>
@@ -71,18 +96,28 @@ export default function SessionScreen({
       </header>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col items-center justify-center w-full max-w-2xl my-6 gap-4">
+      <div className="flex-1 flex flex-col items-center w-full max-w-2xl my-4 gap-3">
         {/* Connection status */}
         <div className="flex items-center gap-2 text-sm">
           <span className={`w-2 h-2 rounded-full ${statusDot}`} />
           <span className="text-slate-400">{statusLabel}</span>
         </div>
 
-        {/* Illustration placeholder — Phase 3 */}
-        <div className="w-full aspect-video bg-white/3 rounded-2xl border border-white/5 flex items-center justify-center">
-          <span className="text-slate-700 text-sm">🖼️ Illustrations coming soon</span>
-        </div>
+        {/* Phase 3: Illustration canvas */}
+        <IllustrationCanvas
+          illustration={currentIllustration}
+          isLoading={illustrationLoading}
+        />
 
+        {/* Phase 3: Accessible story text (shown only when story segments arrive) */}
+        {hasStory && (
+          <AccessibleText
+            segments={storySegments}
+            accessibility={profile.accessibility}
+          />
+        )}
+
+        {/* Transcript panel — always visible for conversation history */}
         <TranscriptPanel
           transcripts={transcripts}
           streamingText={streamingText}
@@ -90,7 +125,7 @@ export default function SessionScreen({
           profileName={profile.name}
         />
 
-        {/* Agent activity indicator */}
+        {/* Agent activity indicators */}
         {agentStatus === "thinking" && (
           <div className="flex items-center gap-2 text-sm text-purple-300">
             <span className="flex gap-1">
@@ -110,12 +145,14 @@ export default function SessionScreen({
           <div className="flex items-center gap-2 text-sm text-amber-300">
             <span className="animate-spin text-base">🔍</span>
             <span>
-              {activeToolName ? `Looking up ${activeToolName.replace(/_/g, " ")}...` : "Searching..."}
+              {activeToolName
+                ? `Looking up ${activeToolName.replace(/_/g, " ")}...`
+                : "Searching..."}
             </span>
           </div>
         )}
 
-        {/* Audio speaking indicator */}
+        {/* Audio speaking waveform */}
         {agentSpeaking && agentStatus === "idle" && (
           <div className="flex items-center gap-1">
             {[...Array(5)].map((_, i) => (

@@ -1,18 +1,51 @@
 """
-WonderTale — Story Generation Tool (Phase 2)
+WonderTale — Story Generation Tool (Phase 2 + Phase 3)
 
 A Python function that runs the Story Architect as a sub-agent.
 Registered as a FunctionTool on the Orchestrator so the LLM can call it.
 
-The function is async because it runs inside ADK's event loop (FastAPI).
-ADK's FunctionTool natively supports async functions.
+Phase 3 additions:
+- After story generation, splits the story into paragraphs (segments).
+- Launches a background asyncio task per segment to generate an illustration
+  and push it to the client via the per-session media queue.
+- Also pushes accessibility_text messages for each segment immediately.
 """
+
+import asyncio
 
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from agents.story import story_agent
+from sessions.context import current_session_id
+from sessions.media_queue import push
+from tools.illustration_tool import generate_and_queue_illustration
+
+
+def _split_segments(story_text: str) -> list[str]:
+    """Split story text into paragraphs, filtering empty ones."""
+    raw = story_text.split("\n\n")
+    segments = [p.strip() for p in raw if p.strip()]
+    # Cap at 5 segments to control illustration cost
+    return segments[:5]
+
+
+async def _push_accessibility_segments(
+    session_id: str,
+    segments: list[str],
+) -> None:
+    """Push each story segment as an accessibility_text message."""
+    total = len(segments)
+    for i, text in enumerate(segments):
+        await push(session_id, {
+            "type": "accessibility_text",
+            "text": text,
+            "segment_index": i,
+            "total_segments": total,
+        })
+        # Small stagger so the client receives segments in order
+        await asyncio.sleep(0.05)
 
 
 async def generate_story(
@@ -80,4 +113,33 @@ async def generate_story(
 
     await runner.close()
     print(f"[Story] ✅ Done — {len(response_text)} chars")
+
+    # ── Phase 3: Launch background multimodal tasks ─────────────────────
+    media_session_id = current_session_id.get()
+    if media_session_id and response_text:
+        segments = _split_segments(response_text)
+        total = len(segments)
+        print(f"[Story] 🎨 Launching {total} illustration tasks + accessibility text")
+
+        # Push accessibility text segments immediately (no API cost)
+        asyncio.create_task(
+            _push_accessibility_segments(media_session_id, segments)
+        )
+
+        # Launch one illustration task per segment (background, non-blocking)
+        for i, seg in enumerate(segments):
+            asyncio.create_task(
+                generate_and_queue_illustration(
+                    session_id=media_session_id,
+                    topic=topic,
+                    child_name=child_name,
+                    segment_text=seg,
+                    segment_index=i,
+                    total_segments=total,
+                )
+            )
+    else:
+        if not media_session_id:
+            print("[Story] ⚠️  No session_id in context — skipping media tasks")
+
     return {"status": "success", "story": response_text}

@@ -1,3 +1,6 @@
+/* ── OpenDyslexic font — must precede all other @import rules ──────── */
+@import url("https://fonts.cdnfonts.com/css/opendyslexic");
+
 @import "tailwindcss";
 
 :root {
@@ -66,5 +69,41 @@ button:focus-visible {
   }
   button {
     background-color: #f9f9f9;
+  }
+}
+
+/* ── Phase 3: Accessibility utilities ───────────────────────────────── */
+
+/**
+ * font-dyslexic — applied by AccessibleText when dyslexia mode is active.
+ * Uses OpenDyslexic, a typeface designed to improve readability for readers
+ * with dyslexia via weighted letter bottoms that anchor orientation.
+ */
+.font-dyslexic {
+  font-family: "OpenDyslexic", system-ui, sans-serif !important;
+  letter-spacing: 0.07em;
+  word-spacing: 0.2em;
+}
+
+/**
+ * Illustration fade-in animation — used by IllustrationCanvas when a new
+ * image arrives. Defined here because TailwindCSS v4 purges arbitrary
+ * keyframe names unless they are in the stylesheet.
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Tailwind utility shim — allows `animate-fade-in` class in components */
+@layer utilities {
+  .animate-fade-in {
+    animation: fadeIn 0.8s ease-in-out both;
   }
 }

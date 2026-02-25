@@ -7,6 +7,8 @@
  * Session lifecycle:
  *  - WebSocket auto-connects when entering the session screen.
  *  - Mic button is a separate control for audio capture only.
+ *
+ * Phase 3: Added illustration and accessible text state management.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,10 +17,19 @@ import { useAudioCapture } from "./hooks/useAudioCapture";
 import { useAudioPlayback } from "./hooks/useAudioPlayback";
 import Onboarding, { type ChildProfile } from "./components/Onboarding";
 import SessionScreen from "./components/SessionScreen";
+import type { StorySegment } from "./components/AccessibleText";
 import "./App.css";
 
 type AppScreen = "onboarding" | "session";
 type AgentStatus = "idle" | "thinking" | "streaming" | "tool";
+
+// Phase 3: illustration data shape
+interface IllustrationData {
+  data: string;
+  alt: string;
+  segmentIndex: number;
+  totalSegments: number;
+}
 
 function App() {
   const [screen, setScreen] = useState<AppScreen>("onboarding");
@@ -30,8 +41,20 @@ function App() {
   const [activeToolName, setActiveToolName] = useState<string | null>(null);
   const [textInput, setTextInput] = useState("");
   const [resumeToken, setResumeToken] = useState<string | null>(null);
+
+  // Phase 3: multimodal state
+  const [currentIllustration, setCurrentIllustration] = useState<IllustrationData | null>(null);
+  const [illustrationLoading, setIllustrationLoading] = useState(false);
+  const [storySegments, setStorySegments] = useState<StorySegment[]>([]);
+
   const audioInitRef = useRef(false);
   const sessionStartedRef = useRef(false);
+  // Stable ref for agentSpeaking so message handler closure doesn't go stale
+  const agentSpeakingRef = useRef(false);
+  agentSpeakingRef.current = agentSpeaking;
+  // Stable ref for streamingText for turn_complete flush
+  const streamingTextRef = useRef("");
+  streamingTextRef.current = streamingText;
 
   const { queueAudio, clearQueue, initContext } = useAudioPlayback();
 
@@ -45,6 +68,7 @@ function App() {
         // ── Text-mode status events ──────────────────────────────────
         case "thinking":
           setAgentStatus("thinking");
+          setIllustrationLoading(true);
           break;
 
         case "tool_call":
@@ -53,7 +77,6 @@ function App() {
           break;
 
         case "tool_result":
-          // Tool returned — agent is now synthesizing the answer
           setAgentStatus("thinking");
           setActiveToolName(null);
           break;
@@ -61,16 +84,14 @@ function App() {
         // ── Transcription (audio mode chunks OR text-mode streaming) ─
         case "transcription":
           if (msg.partial === true) {
-            // Streaming chunk — accumulate in streamingText
             setAgentStatus("streaming");
             setStreamingText((prev) => prev + (msg.text ?? ""));
           } else {
-            // Complete segment — audio mode merge logic
             const incoming = msg.text ?? "";
             if (incoming) {
               setTranscripts((prev) => {
                 const last = prev[prev.length - 1];
-                if (last !== undefined && agentSpeaking && !last.startsWith("🧒")) {
+                if (last !== undefined && agentSpeakingRef.current && !last.startsWith("🧒")) {
                   return [...prev.slice(0, -1), last + " " + incoming];
                 }
                 return [...prev, incoming];
@@ -80,9 +101,8 @@ function App() {
           break;
 
         case "turn_complete":
-          // Flush any accumulated streaming text to the transcript log
-          if (streamingText) {
-            setTranscripts((prev) => [...prev, streamingText]);
+          if (streamingTextRef.current) {
+            setTranscripts((prev) => [...prev, streamingTextRef.current]);
             setStreamingText("");
           }
           setAgentSpeaking(false);
@@ -104,10 +124,43 @@ function App() {
           }
           break;
 
+        // ── Phase 3: Illustration ────────────────────────────────────
+        case "illustration":
+          if (msg.data) {
+            setCurrentIllustration({
+              data: msg.data,
+              alt: msg.alt ?? "Story illustration",
+              segmentIndex: msg.segment_index ?? 0,
+              totalSegments: msg.total_segments ?? 1,
+            });
+            setIllustrationLoading(false);
+          }
+          break;
+
+        // ── Phase 3: Accessible story text ───────────────────────────
+        case "accessibility_text":
+          if (msg.text) {
+            setStorySegments((prev) => {
+              const idx = msg.segment_index ?? prev.length;
+              const exists = prev.some((s) => s.segmentIndex === idx);
+              if (exists) return prev;
+              return [
+                ...prev,
+                {
+                  text: msg.text!,
+                  segmentIndex: idx,
+                  totalSegments: msg.total_segments ?? prev.length + 1,
+                },
+              ];
+            });
+          }
+          break;
+
         case "error":
           console.error("[Agent Error]", msg.message);
           setStreamingText("");
           setAgentStatus("idle");
+          setIllustrationLoading(false);
           setTranscripts((prev) => [...prev, `⚠️ Something went wrong. Try again!`]);
           break;
       }
@@ -132,7 +185,6 @@ function App() {
       resumeToken || sessionStorage.getItem("wondertale_resume_token") || undefined;
     connect(storedToken);
 
-    // Send profile after WebSocket handshake completes
     const timer = setTimeout(() => sendProfile(profile), 500);
     return () => clearTimeout(timer);
   }, [screen, profile, connect, sendProfile, initContext, resumeToken]);
@@ -150,7 +202,6 @@ function App() {
     setScreen("session");
   }, []);
 
-  // Mic button — audio capture only
   const toggleMic = useCallback(async () => {
     if (isCapturing) {
       stopCapture();
@@ -164,12 +215,14 @@ function App() {
     }
   }, [isCapturing, startCapture, stopCapture]);
 
-  // End session — disconnect WebSocket and stop mic
   const handleEndSession = useCallback(() => {
     stopCapture();
     disconnect();
     setAgentSpeaking(false);
     sessionStartedRef.current = false;
+    setCurrentIllustration(null);
+    setIllustrationLoading(false);
+    setStorySegments([]);
   }, [stopCapture, disconnect]);
 
   const handleSendText = useCallback(() => {
@@ -178,6 +231,10 @@ function App() {
     sendText(text);
     setTranscripts((prev) => [...prev, `🧒 ${text}`]);
     setTextInput("");
+    // Reset visual state for new story topic
+    setStorySegments([]);
+    setCurrentIllustration(null);
+    setIllustrationLoading(true);
   }, [textInput, status, sendText]);
 
   if (screen === "onboarding" || !profile) {
@@ -199,6 +256,9 @@ function App() {
       onSendText={handleSendText}
       onToggleMic={toggleMic}
       onEndSession={handleEndSession}
+      currentIllustration={currentIllustration}
+      illustrationLoading={illustrationLoading}
+      storySegments={storySegments}
     />
   );
 }

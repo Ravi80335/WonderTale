@@ -3,6 +3,11 @@ WonderTale — Audio Mode Session
 
 Handles run_live() bidi streaming via the Gemini Live API (native audio).
 Active when AUDIO_MODE=true.
+
+Phase 3 additions:
+- Registers a per-session media queue for illustration + accessibility messages.
+- Sets current_session_id context var so tool functions can find the queue.
+- Runs a third drain_loop coroutine that forwards media messages to the client.
 """
 
 import asyncio
@@ -16,7 +21,9 @@ from google.genai import types
 
 from core import RUN_CONFIG
 from core import audio_runner
+from sessions.context import current_session_id
 from sessions.helpers import apply_profile
+from sessions.media_queue import create_queue, destroy_queue, drain_loop
 
 
 async def audio_mode_session(
@@ -26,6 +33,10 @@ async def audio_mode_session(
     resume_token: str | None,
 ) -> None:
     """Bidi streaming session via Gemini Live API (native audio)."""
+    # Phase 3: Set session context and create media queue
+    current_session_id.set(session.id)
+    create_queue(session.id)
+
     run_config = RUN_CONFIG
     if resume_token:
         run_config = RunConfig(
@@ -131,9 +142,13 @@ async def audio_mode_session(
     try:
         upstream_task = asyncio.create_task(upstream_loop())
         downstream_task = asyncio.create_task(downstream_loop())
+        # Phase 3: drain illustration/accessibility messages to client
+        media_task = asyncio.create_task(
+            drain_loop(session.id, ws.send_json)
+        )
 
         _done, pending = await asyncio.wait(
-            [upstream_task, downstream_task],
+            [upstream_task, downstream_task, media_task],
             return_when=asyncio.FIRST_COMPLETED,
         )
 
@@ -149,4 +164,5 @@ async def audio_mode_session(
         traceback.print_exc()
     finally:
         live_queue.close()
+        destroy_queue(session.id)
         print("[Audio] Session ended")

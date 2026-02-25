@@ -18,8 +18,16 @@ Event stream emitted to client:
   {"type": "transcription", "text": "...", "partial": true} — real streaming chunk
   {"type": "turn_complete"}                                  — agent turn finished
   {"type": "error", "message": "..."}                       — error
+  {"type": "illustration", ...}                             — Phase 3: story illustration
+  {"type": "accessibility_text", ...}                       — Phase 3: formatted segment
+
+Phase 3 additions:
+- Registers a per-session media queue for illustration + accessibility messages.
+- Sets current_session_id context var so tool functions can find the queue.
+- Runs a background drain_loop task that forwards media messages to the client.
 """
 
+import asyncio
 import json
 import traceback
 
@@ -29,7 +37,9 @@ from google.adk.agents.run_config import StreamingMode
 from google.genai import types
 
 from core import text_runner
+from sessions.context import current_session_id
 from sessions.helpers import apply_profile
+from sessions.media_queue import create_queue, destroy_queue, drain_loop
 
 _SSE_RUN_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
 
@@ -73,6 +83,15 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
 
 async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
     """Per-message text session via gemini-2.5-flash (debug mode)."""
+    # Phase 3: Set session context and create media queue
+    current_session_id.set(session.id)
+    create_queue(session.id)
+
+    # Phase 3: Background drain task for illustration/accessibility messages
+    media_task = asyncio.create_task(
+        drain_loop(session.id, ws.send_json)
+    )
+
     try:
         while True:
             data = await ws.receive()
@@ -117,4 +136,10 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
         print(f"[Text] Session error: {e}")
         traceback.print_exc()
     finally:
+        destroy_queue(session.id)
+        media_task.cancel()
+        try:
+            await media_task
+        except asyncio.CancelledError:
+            pass
         print("[Text] Session ended")
