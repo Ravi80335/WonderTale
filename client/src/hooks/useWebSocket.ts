@@ -1,33 +1,28 @@
 /**
- * useWebSocket — Custom React hook for WebSocket communication with the WonderTale server.
+ * useWebSocket — WebSocket communication with WonderTale server.
  *
- * Handles:
- * - Connection lifecycle (connect, disconnect, auto-reconnect)
- * - Sending binary audio data (PCM frames) and JSON text messages
- * - Receiving binary audio data and JSON control messages
- * - Connection state tracking
+ * Phase 1: Added session resumption token handling and profile sending.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getUserId } from "../lib/auth";
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 
 export interface WsMessage {
-  type: "transcription" | "turn_complete" | "interrupted" | "error";
+  type: "transcription" | "turn_complete" | "interrupted" | "session_resumption" | "error";
   text?: string;
   message?: string;
+  token?: string;
 }
 
 interface UseWebSocketOptions {
-  /** Called when binary audio data is received from the server */
   onAudioData?: (data: ArrayBuffer) => void;
-  /** Called when a JSON message is received from the server */
   onMessage?: (msg: WsMessage) => void;
-  /** Called when connection status changes */
   onStatusChange?: (status: ConnectionStatus) => void;
 }
 
-const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/session";
+const WS_BASE = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/session";
 
 export function useWebSocket(options: UseWebSocketOptions = {}) {
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
@@ -40,11 +35,17 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     optionsRef.current.onStatusChange?.(s);
   }, []);
 
-  const connect = useCallback(() => {
+  /** Connect with optional session resumption token */
+  const connect = useCallback((resumeToken?: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
     updateStatus("connecting");
-    const ws = new WebSocket(WS_URL);
+
+    // Build URL with user_id (always) and resume_token (optional)
+    const params = new URLSearchParams({ user_id: getUserId() });
+    if (resumeToken) params.set("resume_token", resumeToken);
+    const url = `${WS_BASE}?${params.toString()}`;
+    const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
 
     ws.onopen = () => {
@@ -54,10 +55,8 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
     ws.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        // Binary audio data from server (24kHz PCM)
         optionsRef.current.onAudioData?.(event.data);
       } else {
-        // JSON control message
         try {
           const msg: WsMessage = JSON.parse(event.data);
           optionsRef.current.onMessage?.(msg);
@@ -87,17 +86,24 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     updateStatus("disconnected");
   }, [updateStatus]);
 
-  /** Send raw PCM audio bytes to the server */
+  /** Send raw PCM audio bytes */
   const sendAudio = useCallback((data: ArrayBuffer) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(data);
     }
   }, []);
 
-  /** Send a text message to the server */
+  /** Send a text message */
   const sendText = useCallback((text: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "text", text }));
+    }
+  }, []);
+
+  /** Send child profile to server */
+  const sendProfile = useCallback((profile: { name: string; age: number; interests: string[] }) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "profile", profile }));
     }
   }, []);
 
@@ -108,5 +114,5 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     };
   }, []);
 
-  return { status, connect, disconnect, sendAudio, sendText };
+  return { status, connect, disconnect, sendAudio, sendText, sendProfile };
 }

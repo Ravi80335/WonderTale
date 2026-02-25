@@ -1,0 +1,152 @@
+"""
+WonderTale — Audio Mode Session
+
+Handles run_live() bidi streaming via the Gemini Live API (native audio).
+Active when AUDIO_MODE=true.
+"""
+
+import asyncio
+import json
+import traceback
+
+from fastapi import WebSocket, WebSocketDisconnect
+from google.adk.agents import RunConfig
+from google.adk.agents.live_request_queue import LiveRequestQueue
+from google.genai import types
+
+from agent import RUN_CONFIG
+from services import audio_runner
+from sessions.helpers import apply_profile
+
+
+async def audio_mode_session(
+    ws: WebSocket,
+    user_id: str,
+    session,
+    resume_token: str | None,
+) -> None:
+    """Bidi streaming session via Gemini Live API (native audio)."""
+    run_config = RUN_CONFIG
+    if resume_token:
+        run_config = RunConfig(
+            response_modalities=RUN_CONFIG.response_modalities,
+            speech_config=RUN_CONFIG.speech_config,
+            streaming_mode=RUN_CONFIG.streaming_mode,
+            context_window_compression=RUN_CONFIG.context_window_compression,
+            session_resumption=types.SessionResumptionConfig(
+                handle=resume_token,
+            ),
+        )
+        print(f"[Audio] Resuming session with token: {resume_token[:20]}...")
+
+    live_queue = LiveRequestQueue()
+
+    async def upstream_loop():
+        """Client → LiveRequestQueue (audio + text + profile)."""
+        try:
+            while True:
+                data = await ws.receive()
+
+                if data.get("type") == "websocket.disconnect":
+                    break
+
+                if "bytes" in data:
+                    audio_blob = types.Blob(
+                        mime_type="audio/pcm;rate=16000",
+                        data=data["bytes"],
+                    )
+                    live_queue.send_realtime(audio_blob)
+
+                elif "text" in data:
+                    msg = json.loads(data["text"])
+                    msg_type = msg.get("type")
+
+                    if msg_type == "text":
+                        content = types.Content(
+                            role="user",
+                            parts=[types.Part(text=msg["text"])],
+                        )
+                        live_queue.send_content(content)
+
+                    elif msg_type == "profile":
+                        apply_profile(session, msg, live_queue)
+
+        except WebSocketDisconnect:
+            print("[Audio] Client disconnected (upstream)")
+        except Exception as e:
+            print(f"[Audio] Upstream error: {e}")
+            traceback.print_exc()
+        finally:
+            live_queue.close()
+
+    async def downstream_loop():
+        """ADK Runner events → Client WebSocket."""
+        try:
+            async for event in audio_runner.run_live(
+                user_id=user_id,
+                session_id=session.id,
+                live_request_queue=live_queue,
+                run_config=run_config,
+            ):
+                if event.content and event.content.parts:
+                    for part in event.content.parts:
+                        if (
+                            part.inline_data
+                            and part.inline_data.data
+                            and part.inline_data.mime_type
+                            and "audio" in part.inline_data.mime_type
+                        ):
+                            await ws.send_bytes(part.inline_data.data)
+
+                        elif part.text:
+                            await ws.send_json({
+                                "type": "transcription",
+                                "text": part.text,
+                            })
+
+                if event.is_final_response():
+                    await ws.send_json({"type": "turn_complete"})
+
+                if event.interrupted:
+                    await ws.send_json({"type": "interrupted"})
+
+                if event.live_session_resumption_update:
+                    update = event.live_session_resumption_update
+                    if update.new_handle:
+                        await ws.send_json({
+                            "type": "session_resumption",
+                            "token": update.new_handle,
+                        })
+
+        except WebSocketDisconnect:
+            print("[Audio] Client disconnected (downstream)")
+        except Exception as e:
+            print(f"[Audio] Downstream error: {e}")
+            traceback.print_exc()
+            try:
+                await ws.send_json({"type": "error", "message": str(e)})
+            except Exception:
+                pass
+
+    try:
+        upstream_task = asyncio.create_task(upstream_loop())
+        downstream_task = asyncio.create_task(downstream_loop())
+
+        _done, pending = await asyncio.wait(
+            [upstream_task, downstream_task],
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        for task in pending:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    except Exception as e:
+        print(f"[Audio] Session error: {e}")
+        traceback.print_exc()
+    finally:
+        live_queue.close()
+        print("[Audio] Session ended")
