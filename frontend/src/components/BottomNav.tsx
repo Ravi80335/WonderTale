@@ -28,7 +28,7 @@ export default function BottomNav() {
         right: 0,
         height: `calc(40px + env(safe-area-inset-bottom))`,
         paddingBottom: 'env(safe-area-inset-bottom)',
-        background: 'rgba(18,18,18,0.95)',
+        background: 'var(--wt-bg-nav)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
         display: 'flex',

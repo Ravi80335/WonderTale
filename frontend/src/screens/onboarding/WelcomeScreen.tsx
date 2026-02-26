@@ -14,9 +14,9 @@ export default function WelcomeScreen({ onContinue, onParentTap }: WelcomeScreen
   return (
     <div
       style={{
-        position: 'fixed',
+        position: 'absolute',
         inset: 0,
-        background: 'var(--wt-bg-story)',
+        background: 'transparent',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

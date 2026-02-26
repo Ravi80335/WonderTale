@@ -5,6 +5,11 @@
    WonderTale Design Token System — Part 2 of Spec
    ───────────────────────────────────────────────── */
 
+/* ─────────────────────────────────────────────────
+   Midnight Theme (default — original dark indigo)
+   Applied when data-theme="midnight" or no attribute
+   ───────────────────────────────────────────────── */
+
 :root {
   /* Background Colors */
   --wt-bg-primary: #121212;
@@ -13,6 +18,7 @@
   --wt-bg-story: #0D0D1A;
   --wt-bg-overlay: rgba(13, 13, 26, 0.85);
   --wt-bg-glass: rgba(26, 31, 58, 0.8);
+  --wt-bg-nav: rgba(18, 18, 18, 0.95);
 
   /* Text Colors */
   --wt-text-primary: #FFF8F0;
@@ -95,6 +101,47 @@
   --wt-particle-lifespan: 4s;
   --wt-companion-state-blend: 200ms;
   --wt-audio-crossfade: 2000ms;
+}
+
+/* ─────────────────────────────────────────────────
+   Wonder Theme — extracted from hero-illustration.jpg
+   Deep violet-indigo sky → warm golden horizon
+   Applied via data-theme="wonder" on <html>
+   ───────────────────────────────────────────────── */
+
+[data-theme="wonder"] {
+  /* Background Colors — deep violet-purple palette */
+  --wt-bg-primary: #1C1A38;
+  --wt-bg-secondary: #2E285E;
+  --wt-bg-surface: #3E367A;
+  --wt-bg-story: #0F0E22;
+  --wt-bg-overlay: rgba(15, 14, 34, 0.85);
+  --wt-bg-glass: rgba(62, 54, 122, 0.75);
+  --wt-bg-nav: rgba(15, 14, 34, 0.95);
+
+  /* Text Colors — warm cream + soft lavender */
+  --wt-text-primary: #FFF4DC;
+  --wt-text-secondary: #D8C8F8;
+  --wt-text-muted: #9888C8;
+  --wt-text-on-accent: #1C1A38;
+
+  /* Accent Colors — pulled from illustration's horizon glow & meadow */
+  --wt-accent-amber: #F0AE55;   /* warm amber glow at horizon */
+  --wt-accent-gold: #F5D060;    /* bright sunshine gold (stars, horizon burst) */
+  --wt-accent-rose: #E890A0;    /* pink wildflowers in meadow */
+  --wt-accent-sage: #90AE6A;    /* meadow grass green */
+  --wt-accent-periwinkle: #9880C8; /* lavender sky mid-tone */
+  --wt-accent-coral: #E88858;   /* warm orange horizon glow */
+  --wt-error: #E85D5D;
+
+  /* Decorative / Effect — warmer golden glow */
+  --wt-glow-gold: 0 0 20px rgba(245, 208, 96, 0.35);
+  --wt-glow-gold-active: 0 0 40px rgba(245, 208, 96, 0.65);
+  --wt-glow-amber: 0 0 16px rgba(240, 174, 85, 0.3);
+  --wt-gradient-dusk: linear-gradient(180deg, #3E367A 0%, #2E285E 50%, #0F0E22 100%);
+  --wt-gradient-story-panel: linear-gradient(180deg, transparent 0%, rgba(15, 14, 34, 0.85) 30%);
+  --wt-particle-gold: rgba(245, 208, 96, 0.8);
+  --wt-particle-amber: rgba(240, 174, 85, 0.6);
 }
 
 /* ─────────────────────────────────────────────────

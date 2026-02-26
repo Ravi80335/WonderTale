@@ -76,8 +76,8 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0,
-        background: 'var(--wt-bg-story)',
+        position: 'absolute', inset: 0,
+        background: 'transparent',
         display: 'flex', flexDirection: 'column',
         overflow: 'hidden',
       }}

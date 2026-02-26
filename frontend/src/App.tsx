@@ -4,6 +4,11 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
+import { ThemeProvider } from './context/ThemeContext';
+
+// Persistent hero illustration shared between Splash and Onboarding
+import heroIllustration from './assets/hero-illustration.jpg';
+import { WELCOME_BG_POSITION } from './screens/onboarding/OnboardingFlow';
 
 // Components
 import CurtainTransition from './components/CurtainTransition';
@@ -25,6 +30,10 @@ function AppRouter() {
   const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
   const [sleepFade, setSleepFade] = useState(false);
   const [storyTopic, setStoryTopic] = useState('');
+  // Tracks the hero background pan position — driven by OnboardingFlow step changes
+  const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
+
+  const isHeroBgVisible = screen === 'SPLASH' || screen === 'ONBOARDING';
 
   // SPLASH: transition after 1.5s
   useEffect(() => {
@@ -41,37 +50,72 @@ function AppRouter() {
     setScreen('LIVING_STORYBOOK');
   };
 
-  const handleStoryEnd = () => {
-    setScreen('STORY_COMPLETION');
-  };
-
-  const handleAnotherStory = () => {
-    setScreen('VOICE_INPUT');
-  };
-
-  const handleSleep = () => {
-    setSleepFade(true);
-  };
-
-  const handleParentPass = () => {
-    setScreen('PARENT_DASHBOARD');
-  };
+  const handleStoryEnd = () => setScreen('STORY_COMPLETION');
+  const handleAnotherStory = () => setScreen('VOICE_INPUT');
+  const handleSleep = () => setSleepFade(true);
+  const handleParentPass = () => setScreen('PARENT_DASHBOARD');
 
   return (
     <div style={{ position: 'relative', minHeight: '100vh', background: 'var(--wt-bg-primary)' }}>
-      <AnimatePresence mode="wait">
+
+      {/* ── Persistent hero background ───────────────────────────────────
+           Lives OUTSIDE AnimatePresence so it never fades when the screen
+           switches from SPLASH to ONBOARDING. Only fades in/out at the
+           edges (entering splash, leaving onboarding for HOME).         */}
+      <AnimatePresence>
+        {isHeroBgVisible && (
+          <motion.div
+            key="hero-bg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 0,
+              backgroundImage: `url(${heroIllustration})`,
+              backgroundSize: 'cover',
+              backgroundPosition: heroBgPos,
+              // CSS transition handles the pan; framer-motion handles opacity only
+              transition: 'background-position 1.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+              willChange: 'background-position',
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── Splash + Onboarding content layers ──────────────────────────
+           Separate AnimatePresence (default "sync" mode) so splash content
+           and onboarding content cross-fade simultaneously — the hero bg
+           layer above remains fully opaque throughout.                  */}
+      <AnimatePresence>
         {screen === 'SPLASH' && (
-          <motion.div key="splash" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
+          <motion.div
+            key="splash"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+            style={{ position: 'fixed', inset: 0, zIndex: 1 }}
+          >
             <SplashScreen />
           </motion.div>
         )}
-
         {screen === 'ONBOARDING' && (
-          <motion.div key="onboarding" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
-            <OnboardingFlow />
+          <motion.div
+            key="onboarding"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            style={{ position: 'fixed', inset: 0, zIndex: 1 }}
+          >
+            <OnboardingFlow onBgChange={setHeroBgPos} />
           </motion.div>
         )}
+      </AnimatePresence>
 
+      {/* ── All other screens — sequential mode="wait" ──────────────── */}
+      <AnimatePresence mode="wait">
         {screen === 'HOME' && (
           <motion.div key="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <HomeScreen />
@@ -154,8 +198,10 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppRouter />
-    </AppProvider>
+    <ThemeProvider>
+      <AppProvider>
+        <AppRouter />
+      </AppProvider>
+    </ThemeProvider>
   );
 }

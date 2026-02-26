@@ -29,8 +29,8 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
   return (
     <div
       style={{
-        position: 'fixed', inset: 0,
-        background: 'var(--wt-bg-story)',
+        position: 'absolute', inset: 0,
+        background: 'transparent',
         display: 'flex', flexDirection: 'column', alignItems: 'center',
         paddingTop: 'calc(48px + env(safe-area-inset-top))',
         paddingBottom: 'calc(32px + env(safe-area-inset-bottom))',

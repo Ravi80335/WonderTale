@@ -100,7 +100,7 @@ export default function HomeScreen() {
           height: 300,
           margin: '0 16px',
           borderRadius: 'var(--wt-radius-lg)',
-          background: `linear-gradient(180deg, #2D3561 0%, #1A1F3A 70%, #0D0D1A 100%)`,
+          background: 'var(--wt-gradient-dusk)',
           overflow: 'hidden',
           flexShrink: 0,
         }}
@@ -128,7 +128,7 @@ export default function HomeScreen() {
         style={{
           margin: '16px 16px 40px', // extra bottom margin for the mic button overlap
           height: 120, // fixed 120px height per spec
-          background: 'rgba(45,53,97,0.8)',
+          background: 'var(--wt-bg-glass)',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
           borderRadius: 'var(--wt-radius-lg)',
