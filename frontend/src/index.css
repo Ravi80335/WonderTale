@@ -1,0 +1,266 @@
+@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&family=Nunito:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────
+   WonderTale Design Token System — Part 2 of Spec
+   ───────────────────────────────────────────────── */
+
+:root {
+  /* Background Colors */
+  --wt-bg-primary: #121212;
+  --wt-bg-secondary: #1A1F3A;
+  --wt-bg-surface: #2D3561;
+  --wt-bg-story: #0D0D1A;
+  --wt-bg-overlay: rgba(13, 13, 26, 0.85);
+  --wt-bg-glass: rgba(26, 31, 58, 0.8);
+
+  /* Text Colors */
+  --wt-text-primary: #FFF8F0;
+  --wt-text-secondary: #C8C0B8;
+  --wt-text-muted: #8B8898;
+  --wt-text-on-accent: #1A1A2E;
+
+  /* Accent / Interactive Colors */
+  --wt-accent-amber: #F0B775;
+  --wt-accent-gold: #FFD166;
+  --wt-accent-rose: #D4838F;
+  --wt-accent-sage: #7FB685;
+  --wt-accent-periwinkle: #8B9FD4;
+  --wt-accent-coral: #E88B72;
+  --wt-error: #E85D5D;
+
+  /* Decorative / Effect */
+  --wt-glow-gold: 0 0 20px rgba(255, 209, 102, 0.3);
+  --wt-glow-gold-active: 0 0 40px rgba(255, 209, 102, 0.6);
+  --wt-glow-amber: 0 0 16px rgba(240, 183, 117, 0.25);
+  --wt-gradient-dusk: linear-gradient(180deg, #2D3561 0%, #1A1F3A 50%, #0D0D1A 100%);
+  --wt-gradient-story-panel: linear-gradient(180deg, transparent 0%, rgba(13, 13, 26, 0.85) 30%);
+  --wt-particle-gold: rgba(255, 209, 102, 0.8);
+  --wt-particle-amber: rgba(240, 183, 117, 0.6);
+
+  /* Typography */
+  --wt-font-primary: 'Nunito', 'Quicksand', system-ui, sans-serif;
+  --wt-font-display: 'Baloo 2', 'Nunito', system-ui, sans-serif;
+  --wt-font-dyslexia: 'OpenDyslexic', 'Lexie Readable', sans-serif;
+
+  /* Spacing Scale */
+  --wt-space-2xs: 2px;
+  --wt-space-xs: 4px;
+  --wt-space-sm: 8px;
+  --wt-space-md: 16px;
+  --wt-space-lg: 24px;
+  --wt-space-xl: 32px;
+  --wt-space-2xl: 48px;
+  --wt-space-3xl: 64px;
+
+  /* Border Radius */
+  --wt-radius-sm: 8px;
+  --wt-radius-md: 16px;
+  --wt-radius-lg: 24px;
+  --wt-radius-xl: 32px;
+  --wt-radius-full: 9999px;
+
+  /* Z-Index Stack */
+  --wt-z-illustration: 1;
+  --wt-z-particles: 5;
+  --wt-z-text-panel: 10;
+  --wt-z-progress: 12;
+  --wt-z-companion: 20;
+  --wt-z-controls: 30;
+  --wt-z-overlay: 40;
+  --wt-z-modal: 50;
+  --wt-z-system: 60;
+
+  /* Animation Easing */
+  --wt-ease-story: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --wt-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --wt-ease-gentle: cubic-bezier(0.4, 0, 0.2, 1);
+  --wt-ease-dramatic: cubic-bezier(0.7, 0, 0.3, 1);
+
+  /* Animation Duration Scale */
+  --wt-duration-instant: 100ms;
+  --wt-duration-fast: 200ms;
+  --wt-duration-normal: 400ms;
+  --wt-duration-slow: 800ms;
+  --wt-duration-cinematic: 1500ms;
+  --wt-duration-dramatic: 2500ms;
+
+  /* Story-Specific Motion */
+  --wt-word-fade-in: 80ms;
+  --wt-word-stagger: 60ms;
+  --wt-sentence-pause: 400ms;
+  --wt-paragraph-pause: 800ms;
+  --wt-scene-transition: 1500ms;
+  --wt-cursor-glow-pulse: 2s;
+  --wt-particle-lifespan: 4s;
+  --wt-companion-state-blend: 200ms;
+  --wt-audio-crossfade: 2000ms;
+}
+
+/* ─────────────────────────────────────────────────
+   Base Reset — Dark mode ONLY (no light mode override)
+   ───────────────────────────────────────────────── */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
+  /* Safe area for notch/home indicator */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+body {
+  font-family: var(--wt-font-primary);
+  background-color: var(--wt-bg-primary);
+  color: var(--wt-text-primary);
+  min-height: 100vh;
+  min-width: 360px;
+  overflow-x: hidden;
+  line-height: 1.5;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─────────────────────────────────────────────────
+   Dyslexia Mode — applied via class on <html>
+   ───────────────────────────────────────────────── */
+
+html.dyslexia-mode body,
+html.dyslexia-mode .story-text {
+  font-family: var(--wt-font-dyslexia) !important;
+  letter-spacing: 0.12em !important;
+  word-spacing: 0.45em !important;
+  line-height: 2.0 !important;
+  max-width: 50ch;
+}
+
+/* ─────────────────────────────────────────────────
+   Kinetic Typography Emotion Classes  (Spec §5.2)
+   ───────────────────────────────────────────────── */
+
+.wt-word-scary {
+  color: #8B4E6B;
+  display: inline-block;
+  animation: wt-shake 0.3s ease-in-out;
+}
+
+.wt-word-happy {
+  color: var(--wt-accent-gold);
+  display: inline-block;
+  animation: wt-bounce-up 0.4s var(--wt-ease-bounce);
+}
+
+.wt-word-whisper {
+  color: rgba(200, 192, 184, 0.7);
+  font-style: italic;
+  transform: scale(0.85);
+  display: inline-block;
+}
+
+.wt-word-loud {
+  color: var(--wt-accent-amber);
+  font-weight: 700;
+  transform: scale(1.3);
+  display: inline-block;
+}
+
+.wt-word-wonder {
+  color: var(--wt-accent-periwinkle);
+  display: inline-block;
+  animation: wt-float-up 0.6s var(--wt-ease-gentle);
+}
+
+.wt-word-fact {
+  color: var(--wt-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--wt-accent-gold);
+  text-underline-offset: 3px;
+  display: inline-block;
+}
+
+.wt-word-action {
+  color: var(--wt-accent-coral);
+  font-weight: 700;
+  transform: scale(1.1);
+  display: inline-block;
+}
+
+/* ─────────────────────────────────────────────────
+   Shared Keyframe Animations
+   ───────────────────────────────────────────────── */
+
+@keyframes wt-shake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-3px); }
+  40%       { transform: translateX(3px); }
+  60%       { transform: translateX(-3px); }
+  80%       { transform: translateX(3px); }
+}
+
+@keyframes wt-bounce-up {
+  0%   { transform: translateY(0); }
+  50%  { transform: translateY(-8px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes wt-float-up {
+  0%   { transform: translateY(0); opacity: 1; }
+  50%  { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes wt-twinkle {
+  0%, 100% { opacity: 0.3; }
+  50%       { opacity: 0.8; }
+}
+
+@keyframes wt-pulse-scale {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.08); }
+}
+
+@keyframes wt-pulse-glow {
+  0%, 100% { box-shadow: var(--wt-glow-gold); }
+  50%       { box-shadow: var(--wt-glow-gold-active); }
+}
+
+@keyframes wt-breathe-opacity {
+  0%, 100% { opacity: 0.85; }
+  50%       { opacity: 1; }
+}
+
+@keyframes wt-cursor-glow {
+  0%, 100% { box-shadow: 0 0 12px rgba(240, 183, 117, 0.6); opacity: 1; }
+  50%       { box-shadow: 0 0 20px rgba(240, 183, 117, 0.9); opacity: 0.8; }
+}
+
+@keyframes wt-spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes wt-ripple {
+  0%   { transform: scale(0); opacity: 0.8; }
+  100% { transform: scale(4); opacity: 0; }
+}
+
+/* Motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

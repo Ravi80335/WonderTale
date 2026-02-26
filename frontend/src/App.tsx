@@ -1,0 +1,161 @@
+// App.tsx — Top-level screen router
+// Built per Spec §9.1 App-Level State Machine
+
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AppProvider, useApp } from './context/AppContext';
+
+// Components
+import CurtainTransition from './components/CurtainTransition';
+import SleepFade from './components/SleepFade';
+import SplashScreen from './components/SplashScreen';
+
+// Screens
+import OnboardingFlow from './screens/onboarding/OnboardingFlow';
+import HomeScreen from './screens/HomeScreen';
+import StoryLibrary from './screens/StoryLibrary';
+import ParentGate from './screens/ParentGate';
+import ParentDashboard from './screens/ParentDashboard';
+import VoiceInputScreen from './screens/story/VoiceInputScreen';
+import LivingStorybookScreen from './screens/story/LivingStorybookScreen';
+import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
+
+
+function AppRouter() {
+  const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
+  const [sleepFade, setSleepFade] = useState(false);
+  const [storyTopic, setStoryTopic] = useState('');
+
+  // SPLASH: transition after 1.5s
+  useEffect(() => {
+    if (screen !== 'SPLASH') return;
+    const t = setTimeout(() => {
+      setScreen(isFirstLaunch ? 'ONBOARDING' : 'HOME');
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [screen, isFirstLaunch, setScreen]);
+
+  const handleStoryLaunch = (topic: string) => {
+    setStoryTopic(topic);
+    setCurrentStoryTopic(topic);
+    setScreen('LIVING_STORYBOOK');
+  };
+
+  const handleStoryEnd = () => {
+    setScreen('STORY_COMPLETION');
+  };
+
+  const handleAnotherStory = () => {
+    setScreen('VOICE_INPUT');
+  };
+
+  const handleSleep = () => {
+    setSleepFade(true);
+  };
+
+  const handleParentPass = () => {
+    setScreen('PARENT_DASHBOARD');
+  };
+
+  return (
+    <div style={{ position: 'relative', minHeight: '100vh', background: 'var(--wt-bg-primary)' }}>
+      <AnimatePresence mode="wait">
+        {screen === 'SPLASH' && (
+          <motion.div key="splash" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }}>
+            <SplashScreen />
+          </motion.div>
+        )}
+
+        {screen === 'ONBOARDING' && (
+          <motion.div key="onboarding" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+            <OnboardingFlow />
+          </motion.div>
+        )}
+
+        {screen === 'HOME' && (
+          <motion.div key="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+            <HomeScreen />
+          </motion.div>
+        )}
+
+        {screen === 'LIBRARY' && (
+          <motion.div key="library"
+            initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+            transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}>
+            <StoryLibrary />
+          </motion.div>
+        )}
+
+        {screen === 'PARENT_GATE' && (
+          <motion.div key="parent-gate" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <HomeScreen />  {/* Background stays visible */}
+            <ParentGate
+              onPass={handleParentPass}
+              onBack={() => setScreen('HOME')}
+            />
+          </motion.div>
+        )}
+
+        {screen === 'PARENT_DASHBOARD' && (
+          <motion.div key="parent-dash"
+            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+            transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}>
+            <ParentDashboard />
+          </motion.div>
+        )}
+
+        {screen === 'VOICE_INPUT' && (
+          <motion.div key="voice"
+            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.05 }}
+            transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}>
+            <VoiceInputScreen
+              onLaunch={handleStoryLaunch}
+              onBack={() => setScreen('HOME')}
+            />
+          </motion.div>
+        )}
+
+        {screen === 'LIVING_STORYBOOK' && (
+          <motion.div key="storybook"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}>
+            <LivingStorybookScreen
+              topic={storyTopic || currentStoryTopic}
+              onStoryEnd={handleStoryEnd}
+            />
+          </motion.div>
+        )}
+
+        {screen === 'STORY_COMPLETION' && (
+          <motion.div key="completion"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: 1.0 }}>
+            <StoryCompletionScreen
+              topic={storyTopic || currentStoryTopic}
+              onAnotherStory={handleAnotherStory}
+              onSleep={handleSleep}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Sleep fade overlay */}
+      <AnimatePresence>
+        {sleepFade && <SleepFade onDone={() => { setSleepFade(false); setScreen('HOME'); }} />}
+      </AnimatePresence>
+
+      {/* Global Curtain transition overlay */}
+      <CurtainTransition />
+    </div>
+  );
+}
+
+// ── Root app wrapped in provider ──────────────────────────
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppRouter />
+    </AppProvider>
+  );
+}

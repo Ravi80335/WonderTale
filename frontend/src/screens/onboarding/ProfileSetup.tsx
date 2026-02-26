@@ -1,0 +1,295 @@
+// screens/onboarding/ProfileSetup.tsx — Spec §4.2: Screen 1b
+// 3-step wizard: Name → Age → Interests
+
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import CompanionPlaceholder from '../../components/CompanionPlaceholder';
+import StarField from '../../components/StarField';
+import { useApp } from '../../context/AppContext';
+
+// ── Step data ──────────────────────────────────────
+
+const AGE_OPTIONS = [4, 5, 6, 7, 8, 9, 10, '10+'] as const;
+
+interface InterestOption {
+  emoji: string;
+  label: string;
+  key: string;
+}
+
+const INTERESTS: InterestOption[] = [
+  { emoji: '🦕', label: 'Dinos',    key: 'dinosaurs' },
+  { emoji: '🚀', label: 'Space',    key: 'space' },
+  { emoji: '🌊', label: 'Ocean',    key: 'ocean' },
+  { emoji: '🐾', label: 'Animals',  key: 'animals' },
+  { emoji: '🧚', label: 'Fairy',    key: 'fairy-tales' },
+  { emoji: '🦸', label: 'Heroes',   key: 'heroes' },
+  { emoji: '🔬', label: 'Science',  key: 'science' },
+  { emoji: '🎵', label: 'Music',    key: 'music' },
+];
+
+// ── Component ──────────────────────────────────────
+
+interface ProfileSetupProps {
+  onComplete: () => void;
+}
+
+export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
+  const { profile, updateProfile } = useApp();
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [name, setName]           = useState(profile.name);
+  const [age, setAge]             = useState<number>(profile.age);
+  const [interests, setInterests] = useState<string[]>(profile.interests);
+
+  const progressDots = [0, 1, 2].map((i) => (
+    <div
+      key={i}
+      style={{
+        width: 8, height: 8, borderRadius: '50%',
+        backgroundColor: i === step ? 'var(--wt-accent-gold)' : i < step ? 'var(--wt-accent-amber)' : 'rgba(255,248,240,0.2)',
+        transition: 'background-color 300ms',
+      }}
+    />
+  ));
+
+  const handleNext = () => {
+    if (step === 0) {
+      if (!name.trim()) return;
+      updateProfile({ name: name.trim() });
+      setStep(1);
+    } else if (step === 1) {
+      updateProfile({ age });
+      setStep(2);
+    } else {
+      if (interests.length === 0) return;
+      updateProfile({ interests });
+      onComplete();
+    }
+  };
+
+  const slideVariants = {
+    enter: { x: 60, opacity: 0 },
+    center: { x: 0, opacity: 1 },
+    exit: { x: -60, opacity: 0 },
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed', inset: 0,
+        background: 'var(--wt-bg-story)',
+        display: 'flex', flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+    >
+      <StarField count={30} />
+
+      {/* Header: companion small + progress dots */}
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: 'calc(16px + env(safe-area-inset-top)) 24px 0',
+        position: 'relative', zIndex: 2,
+      }}>
+        <CompanionPlaceholder state={step === 0 ? 'idle_home' : step === 1 ? 'thinking' : 'excited'} size={64} />
+        <div style={{ display: 'flex', gap: 6 }}>{progressDots}</div>
+      </div>
+
+      {/* Step content */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '24px 24px 0', position: 'relative', zIndex: 2, overflow: 'hidden' }}>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={step}
+            variants={slideVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
+            style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+          >
+            {step === 0 && <StepName name={name} setName={setName} childName={name} />}
+            {step === 1 && <StepAge age={age} setAge={setAge} childName={profile.name} />}
+            {step === 2 && <StepInterests interests={interests} setInterests={setInterests} childName={profile.name} />}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* CTA */}
+      <div style={{
+        padding: '16px 24px calc(32px + env(safe-area-inset-bottom))',
+        position: 'relative', zIndex: 2,
+      }}>
+        {/* Show CTA for step 0 and 1 always; step 2 only if 1+ interest selected */}
+        {(step < 2 || interests.length > 0) && (
+          <motion.button
+            initial={step === 2 ? { opacity: 0, y: 20 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            onClick={handleNext}
+            disabled={step === 0 && !name.trim()}
+            style={{
+              width: '100%', height: 75,
+              background: step === 2 ? 'var(--wt-accent-gold)' : 'var(--wt-accent-gold)',
+              color: 'var(--wt-text-on-accent)',
+              fontFamily: 'var(--wt-font-primary)',
+              fontSize: step === 2 ? 20 : 20,
+              fontWeight: 600,
+              borderRadius: 'var(--wt-radius-lg)',
+              border: 'none', cursor: 'pointer',
+              boxShadow: '0 0 24px rgba(255,209,102,0.3)',
+              opacity: (step === 0 && !name.trim()) ? 0.5 : 1,
+            }}
+          >
+            {step === 2 ? "Let's start! ✦" : 'Next →'}
+          </motion.button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Sub-steps ──────────────────────────────────────
+
+function StepName({ name, setName, childName }: { name: string; setName: (v: string) => void; childName: string }) {
+  void childName;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 32, paddingTop: 24 }}>
+      <h2 style={{
+        fontFamily: 'var(--wt-font-display)', fontSize: 28, fontWeight: 700,
+        color: 'var(--wt-text-primary)', textAlign: 'center',
+      }}>
+        What's your name?
+      </h2>
+      <input
+        type="text"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Your name…"
+        autoFocus
+        style={{
+          width: '100%',
+          background: 'var(--wt-bg-surface)',
+          border: 'none',
+          borderBottom: '2px solid var(--wt-accent-amber)',
+          borderRadius: 'var(--wt-radius-md)',
+          padding: '16px 20px',
+          fontFamily: 'var(--wt-font-primary)',
+          fontSize: 36,
+          fontWeight: 400,
+          color: 'var(--wt-text-primary)',
+          textAlign: 'center',
+          outline: 'none',
+        }}
+      />
+      {/* Voice alternative — TODO: connect to useAudioCapture */}
+      <div style={{ textAlign: 'center', color: 'var(--wt-accent-amber)', fontSize: 14, opacity: 0.7 }}>
+        🎤 Say your name
+      </div>
+    </div>
+  );
+}
+
+function StepAge({ age, setAge, childName }: { age: number; setAge: (v: number) => void; childName: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 32, paddingTop: 24 }}>
+      <h2 style={{
+        fontFamily: 'var(--wt-font-display)', fontSize: 28, fontWeight: 700,
+        color: 'var(--wt-text-primary)', textAlign: 'center',
+      }}>
+        How old are you{childName ? `, ${childName}` : ''}?
+      </h2>
+      {/* Age buttons arranged in rows: 4 5 6 / 7 8 / 9 10 10+ */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
+        {[AGE_OPTIONS.slice(0, 3), AGE_OPTIONS.slice(3, 5), AGE_OPTIONS.slice(5)].map((row, ri) => (
+          <div key={ri} style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
+            {row.map((a) => {
+              const val = a === '10+' ? 10 : Number(a);
+              const isSelected = age === val;
+              return (
+                <button
+                  key={a}
+                  onClick={() => { setAge(val); }}
+                  style={{
+                    width: 80, height: 80, borderRadius: '50%',
+                    background: isSelected ? 'var(--wt-accent-gold)' : 'var(--wt-bg-surface)',
+                    color: isSelected ? 'var(--wt-text-on-accent)' : 'var(--wt-text-primary)',
+                    fontFamily: 'var(--wt-font-primary)',
+                    fontSize: 22, fontWeight: 700,
+                    border: isSelected ? 'none' : '2px solid rgba(255,248,240,0.1)',
+                    cursor: 'pointer',
+                    boxShadow: isSelected ? 'var(--wt-glow-gold)' : 'none',
+                    transform: isSelected ? 'scale(1.1)' : 'scale(1)',
+                    transition: 'all 300ms var(--wt-ease-bounce)',
+                  }}
+                >
+                  {a}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StepInterests({
+  interests,
+  setInterests,
+  childName,
+}: {
+  interests: string[];
+  setInterests: (v: string[]) => void;
+  childName: string;
+}) {
+  const toggle = (key: string) => {
+    if (interests.includes(key)) {
+      if (interests.length === 1) return; // keep at least 1
+      setInterests(interests.filter((k) => k !== key));
+    } else if (interests.length < 4) {
+      setInterests([...interests, key]);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingTop: 24 }}>
+      <h2 style={{
+        fontFamily: 'var(--wt-font-display)', fontSize: 28, fontWeight: 700,
+        color: 'var(--wt-text-primary)', textAlign: 'center',
+      }}>
+        What do you love{childName ? `, ${childName}` : ''}?
+      </h2>
+      {/* 3-column grid of interest cards — 108×120px each */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(3, 108px)',
+        gap: 12, justifyContent: 'center',
+      }}>
+        {INTERESTS.map((item) => {
+          const selected = interests.includes(item.key);
+          return (
+            <button
+              key={item.key}
+              onClick={() => toggle(item.key)}
+              style={{
+                width: 108, height: 120,
+                borderRadius: 'var(--wt-radius-md)',
+                background: 'var(--wt-bg-secondary)',
+                border: selected ? '3px solid var(--wt-accent-gold)' : '1px solid rgba(255,248,240,0.08)',
+                cursor: 'pointer',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
+                boxShadow: selected ? 'var(--wt-glow-gold)' : 'none',
+                transform: selected ? 'scale(1.05)' : 'scale(1)',
+                transition: 'all 200ms var(--wt-ease-bounce)',
+              }}
+            >
+              <span style={{ fontSize: 40 }}>{item.emoji}</span>
+              <span style={{
+                fontFamily: 'var(--wt-font-primary)', fontSize: 13, color: 'var(--wt-text-primary)',
+              }}>
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
