@@ -16,10 +16,11 @@ type OnboardingStep = 'WELCOME' | 'PROFILE' | 'ACCESSIBILITY' | 'NAMING';
 // Horizontal pan is capped at +30% from the initial WELCOME position (22% → 52%).
 // WELCOME position is also used by App.tsx for SplashScreen — keep in sync.
 export const WELCOME_BG_POSITION = '25% 65%';
+export const PROFILE_BG_POSITION = '33% 55%';
 
 const STEP_POSITION: Record<OnboardingStep, string> = {
   WELCOME:       WELCOME_BG_POSITION,  // 22%
-  PROFILE:       '33% 55%',            // +15% from WELCOME
+  PROFILE:       PROFILE_BG_POSITION,  // +15% from WELCOME
   ACCESSIBILITY: '40% 60%',            // slight shift from WELCOME (side-step)
   NAMING:        '55% 48%',            // +30% max from WELCOME
 };

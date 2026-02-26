@@ -273,6 +273,20 @@ html.dyslexia-mode .story-text {
   50%       { opacity: 0.8; }
 }
 
+@keyframes wt-star-glow {
+  0%, 100% {
+    opacity: 0.2;
+    text-shadow: 0 0 3px rgba(255, 248, 220, 0.2);
+  }
+  50% {
+    opacity: 1;
+    text-shadow:
+      0 0 6px rgba(255, 255, 255, 0.95),
+      0 0 14px rgba(255, 220, 120, 0.7),
+      0 0 28px rgba(255, 200, 80, 0.4);
+  }
+}
+
 @keyframes wt-pulse-scale {
   0%, 100% { transform: scale(1); }
   50%       { transform: scale(1.08); }

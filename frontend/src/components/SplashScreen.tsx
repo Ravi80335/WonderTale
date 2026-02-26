@@ -1,22 +1,26 @@
 import { motion } from "framer-motion";
+import LottiePlayer from "./LottiePlayer";
+import mascotHandWaveUrl from "../assets/lottie/mascot_hand_wave.lottie?url";
 
 // ── Splash screen ─────────────────────────────────────────
 // The hero illustration background is rendered as a persistent layer in App.tsx
 // so it never fades during the Splash → Onboarding transition.
 // This component renders only: gradient overlay + logo content.
+//
+// Hidden 0×0 LottiePlayer: forces DotLottie's WebAssembly module to initialise
+// during the 1.5s splash so it's ready the moment WelcomeScreen mounts.
 export default function SplashScreen() {
   return (
     <div
       style={{
         position: "absolute",
         inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexDirection: "column",
         overflow: "hidden",
       }}
     >
+      {/* WASM warm-up — 0×0 canvas forces DotLottie to initialise during splash */}
+      <LottiePlayer src={mascotHandWaveUrl} style={{ position: "absolute", width: 0, height: 0, overflow: "hidden", pointerEvents: "none" }} />
+
       {/* Gradient overlay — bottom-weighted so logo reads clearly */}
       <div
         style={{
@@ -27,17 +31,20 @@ export default function SplashScreen() {
         }}
       />
 
-      {/* Logo content */}
-      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.7 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.2, duration: 0.9, ease: [0.34, 1.56, 0.64, 1] }}
-          style={{ fontSize: 80, lineHeight: 1, filter: "drop-shadow(0 0 24px rgba(245,208,96,0.6))" }}
-        >
-          ✨
-        </motion.div>
-
+      {/* Logo content — pinned to center of bottom half */}
+      <div
+        style={{
+          position: "absolute",
+          top: "66%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          zIndex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 12,
+        }}
+      >
         <motion.h1
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}

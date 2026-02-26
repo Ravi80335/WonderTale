@@ -1,15 +1,19 @@
-// components/StarField.tsx — Spec §4.1: 40–60 CSS-animated twinkling star dots
+// components/StarField.tsx — twinkling star field with glow
 
-import { useMemo } from 'react';
+import { useMemo } from "react";
+
+// 4-pointed sparkle (solid), outlined sparkle, 6-pointed asterisk
+const STAR_CHARS = ["✧", "✧", "✦", "✧", "✶"];
 
 interface Star {
   id: number;
   top: string;
   left: string;
-  size: number;
+  size: number; // font-size in px
   duration: number;
   delay: number;
   opacity: number;
+  char: string;
 }
 
 function randomBetween(min: number, max: number) {
@@ -22,33 +26,33 @@ export default function StarField({ count = 50 }: { count?: number }) {
       id: i,
       top: `${randomBetween(2, 98)}%`,
       left: `${randomBetween(2, 98)}%`,
-      size: randomBetween(1, 3),
+      size: randomBetween(7, 16),
       duration: randomBetween(2, 5),
       delay: randomBetween(0, 4),
-      opacity: randomBetween(0.3, 0.7),
+      opacity: randomBetween(0.25, 0.7),
+      char: STAR_CHARS[Math.floor(Math.random() * STAR_CHARS.length)],
     }));
   }, [count]);
 
   return (
-    <div
-      className="pointer-events-none absolute inset-0"
-      aria-hidden="true"
-    >
+    <div className="pointer-events-none absolute inset-0" aria-hidden="true">
       {stars.map((s) => (
         <span
           key={s.id}
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: s.top,
             left: s.left,
-            width: `${s.size}px`,
-            height: `${s.size}px`,
-            borderRadius: '50%',
-            backgroundColor: 'var(--wt-text-primary)',
+            fontSize: `${s.size}px`,
+            lineHeight: 1,
+            color: "var(--wt-text-primary)",
             opacity: s.opacity,
-            animation: `wt-twinkle ${s.duration}s ${s.delay}s ease-in-out infinite`,
+            userSelect: "none",
+            animation: `wt-star-glow ${s.duration}s ${s.delay}s ease-in-out infinite`,
           }}
-        />
+        >
+          {s.char}
+        </span>
       ))}
     </div>
   );

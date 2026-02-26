@@ -3,13 +3,15 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import CompanionPlaceholder from '../../components/CompanionPlaceholder';
-import StarField from '../../components/StarField';
-import { useApp } from '../../context/AppContext';
+import LottiePlayer from "../../components/LottiePlayer";
+import StarField from "../../components/StarField";
+import { useApp } from "../../context/AppContext";
+import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
+import mascotIdleLookAroundUrl from "../../assets/lottie/mascot_idle_look_around.lottie?url";
 
 // ── Step data ──────────────────────────────────────
 
-const AGE_OPTIONS = [4, 5, 6, 7, 8, 9, 10, '10+'] as const;
+const AGE_OPTIONS = [4, 5, 6, 7, 8, 9, 10, "10+"] as const;
 
 interface InterestOption {
   emoji: string;
@@ -18,14 +20,14 @@ interface InterestOption {
 }
 
 const INTERESTS: InterestOption[] = [
-  { emoji: '🦕', label: 'Dinos',    key: 'dinosaurs' },
-  { emoji: '🚀', label: 'Space',    key: 'space' },
-  { emoji: '🌊', label: 'Ocean',    key: 'ocean' },
-  { emoji: '🐾', label: 'Animals',  key: 'animals' },
-  { emoji: '🧚', label: 'Fairy',    key: 'fairy-tales' },
-  { emoji: '🦸', label: 'Heroes',   key: 'heroes' },
-  { emoji: '🔬', label: 'Science',  key: 'science' },
-  { emoji: '🎵', label: 'Music',    key: 'music' },
+  { emoji: "🦕", label: "Dinos", key: "dinosaurs" },
+  { emoji: "🚀", label: "Space", key: "space" },
+  { emoji: "🌊", label: "Ocean", key: "ocean" },
+  { emoji: "🐾", label: "Animals", key: "animals" },
+  { emoji: "🧚", label: "Fairy", key: "fairy-tales" },
+  { emoji: "🦸", label: "Heroes", key: "heroes" },
+  { emoji: "🔬", label: "Science", key: "science" },
+  { emoji: "🎵", label: "Music", key: "music" },
 ];
 
 // ── Component ──────────────────────────────────────
@@ -37,17 +39,19 @@ interface ProfileSetupProps {
 export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
   const { profile, updateProfile } = useApp();
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [name, setName]           = useState(profile.name);
-  const [age, setAge]             = useState<number>(profile.age);
+  const [name, setName] = useState(profile.name);
+  const [age, setAge] = useState<number>(profile.age);
   const [interests, setInterests] = useState<string[]>(profile.interests);
 
   const progressDots = [0, 1, 2].map((i) => (
     <div
       key={i}
       style={{
-        width: 8, height: 8, borderRadius: '50%',
-        backgroundColor: i === step ? 'var(--wt-accent-gold)' : i < step ? 'var(--wt-accent-amber)' : 'rgba(255,248,240,0.2)',
-        transition: 'background-color 300ms',
+        width: 8,
+        height: 8,
+        borderRadius: "50%",
+        backgroundColor: i === step ? "var(--wt-accent-gold)" : i < step ? "var(--wt-accent-amber)" : "rgba(255,248,240,0.2)",
+        transition: "background-color 300ms",
       }}
     />
   ));
@@ -76,26 +80,33 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
   return (
     <div
       style={{
-        position: 'absolute', inset: 0,
-        background: 'transparent',
-        display: 'flex', flexDirection: 'column',
-        overflow: 'hidden',
+        position: "absolute",
+        inset: 0,
+        background: "transparent",
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
       }}
     >
       <StarField count={30} />
 
       {/* Header: companion small + progress dots */}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: 'calc(16px + env(safe-area-inset-top)) 24px 0',
-        position: 'relative', zIndex: 2,
-      }}>
-        <CompanionPlaceholder state={step === 0 ? 'idle_home' : step === 1 ? 'thinking' : 'excited'} size={64} />
-        <div style={{ display: 'flex', gap: 6 }}>{progressDots}</div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "calc(16px + env(safe-area-inset-top)) 24px 0",
+          position: "relative",
+          zIndex: 2,
+        }}
+      >
+        <LottiePlayer key={step} src={step === 0 ? mascotIdleUrl : mascotIdleLookAroundUrl} loop style={{ width: 64, height: 64 }} />
+        <div style={{ display: "flex", gap: 6 }}>{progressDots}</div>
       </div>
 
       {/* Step content */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '24px 24px 0', position: 'relative', zIndex: 2, overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "24px 24px 0", position: "relative", zIndex: 2, overflow: "hidden" }}>
         <AnimatePresence mode="wait">
           <motion.div
             key={step}
@@ -104,7 +115,7 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
             animate="center"
             exit="exit"
             transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
-            style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            style={{ flex: 1, display: "flex", flexDirection: "column" }}
           >
             {step === 0 && <StepName name={name} setName={setName} childName={name} />}
             {step === 1 && <StepAge age={age} setAge={setAge} childName={profile.name} />}
@@ -114,10 +125,13 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
       </div>
 
       {/* CTA */}
-      <div style={{
-        padding: '16px 24px calc(32px + env(safe-area-inset-bottom))',
-        position: 'relative', zIndex: 2,
-      }}>
+      <div
+        style={{
+          padding: "16px 24px calc(32px + env(safe-area-inset-bottom))",
+          position: "relative",
+          zIndex: 2,
+        }}
+      >
         {/* Show CTA for step 0 and 1 always; step 2 only if 1+ interest selected */}
         {(step < 2 || interests.length > 0) && (
           <motion.button
@@ -126,19 +140,21 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
             onClick={handleNext}
             disabled={step === 0 && !name.trim()}
             style={{
-              width: '100%', height: 75,
-              background: step === 2 ? 'var(--wt-accent-gold)' : 'var(--wt-accent-gold)',
-              color: 'var(--wt-text-on-accent)',
-              fontFamily: 'var(--wt-font-primary)',
+              width: "100%",
+              height: 75,
+              background: step === 2 ? "var(--wt-accent-gold)" : "var(--wt-accent-gold)",
+              color: "var(--wt-text-on-accent)",
+              fontFamily: "var(--wt-font-primary)",
               fontSize: step === 2 ? 20 : 20,
               fontWeight: 600,
-              borderRadius: 'var(--wt-radius-lg)',
-              border: 'none', cursor: 'pointer',
-              boxShadow: '0 0 24px rgba(255,209,102,0.3)',
-              opacity: (step === 0 && !name.trim()) ? 0.5 : 1,
+              borderRadius: "var(--wt-radius-lg)",
+              border: "none",
+              cursor: "pointer",
+              boxShadow: "0 0 24px rgba(255,209,102,0.3)",
+              opacity: step === 0 && !name.trim() ? 0.5 : 1,
             }}
           >
-            {step === 2 ? "Let's start! ✦" : 'Next →'}
+            {step === 2 ? "Let's start! ✦" : "Next →"}
           </motion.button>
         )}
       </div>
