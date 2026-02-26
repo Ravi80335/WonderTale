@@ -1,273 +1,262 @@
-// screens/HomeScreen.tsx — Spec §4.5: Screen 2 (Central Hub)
+// screens/HomeScreen.tsx — Central Hub (orchestrator only)
+// State + effects live here; rendering is delegated to sub-components in ./home/
 
-import { useMemo } from 'react';
-import { motion } from 'framer-motion';
-import CompanionPlaceholder from '../components/CompanionPlaceholder';
-import BottomNav from '../components/BottomNav';
-import AmbientParticles from '../components/AmbientParticles';
-import { useApp } from '../context/AppContext';
+import { useMemo, useState, useEffect, useCallback } from "react";
+import { motion } from "framer-motion";
+import AmbientParticles from "../components/AmbientParticles";
+import { useApp } from "../context/AppContext";
+import heroIllustration from "../assets/hero-illustration.jpg";
 
-// ── Time-aware greeting ─────────────────────────────
+import { getGreeting, SUGGESTIONS, STARS } from "./home/constants";
+import type { MascotAnim } from "./home/types";
+import HomeHeader from "./home/HomeHeader";
+import RecentStoriesRow from "./home/RecentStoriesRow";
+import MascotDisplay from "./home/MascotDisplay";
+import SuggestionCarousel from "./home/SuggestionCarousel";
+import StoryInputBar from "./home/StoryInputBar";
 
-function getGreeting(name: string): string {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 19) return `Good evening, ${name}! ✦`;
-  if (hour >= 19 && hour < 20) return `Story time soon, ${name}? ✦`;
-  return `Ready for a bedtime story, ${name}? ✦`;
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 7, paddingBottom: 10 }}>
+      <span style={{ color: "var(--wt-accent-amber)", fontSize: 11, lineHeight: 1 }}>✦</span>
+      <span
+        style={{
+          fontFamily: "var(--wt-font-primary)",
+          fontSize: 11,
+          fontWeight: 700,
+          color: "var(--wt-text-muted)",
+          textTransform: "uppercase",
+          letterSpacing: "0.1em",
+        }}
+      >
+        {children}
+      </span>
+    </div>
+  );
 }
-
-// ── Quick Themes ────────────────────────────────────
-
-const QUICK_THEMES = [
-  { emoji: '🦕', label: 'Dino adventure',  topic: 'a dinosaur adventure' },
-  { emoji: '🌊', label: 'Underwater',       topic: 'an underwater exploration' },
-  { emoji: '🚀', label: 'Space mission',    topic: 'a mission to outer space' },
-  { emoji: '🏰', label: 'Magic castle',     topic: 'a magical castle adventure' },
-  { emoji: '🐉', label: 'Dragon friend',    topic: 'a friendly dragon' },
-  { emoji: '🧚', label: 'Fairy forest',     topic: 'a fairy in an enchanted forest' },
-];
-
-// ── Component ───────────────────────────────────────
 
 export default function HomeScreen() {
   const { profile, recentStories, setScreen, setCurrentStoryTopic } = useApp();
 
-  const hour = new Date().getHours();
-  // time-aware companion bg: golden (6-19), dusk (19-20), night (20+)
-  const bgTint = useMemo(() => {
-    if (hour >= 6 && hour < 19) return 'rgba(240,183,117,0.06)';
-    if (hour >= 19 && hour < 20) return 'rgba(128,70,130,0.06)';
-    return 'rgba(88,86,168,0.08)';
-  }, [hour]);
+  // ── Suggestion cycling ────────────────────────────────────────────────────
+  const [suggIdx, setSuggIdx] = useState(0);
+
+  // ── Mascot state machine ──────────────────────────────────────────────────
+  const [mascotAnim, setMascotAnim] = useState<MascotAnim>("idle");
+
+  // ── Text input ────────────────────────────────────────────────────────────
+  const [textInput, setTextInput] = useState("");
+
+  const greeting = useMemo(() => getGreeting(profile.name || "friend"), [profile.name]);
+
+  // Auto-cycle suggestions every 6 s — swap directly, no loading state
+  useEffect(() => {
+    const t = setInterval(() => {
+      setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
+      setMascotAnim("lookaround");
+    }, 6000);
+    return () => clearInterval(t);
+  }, []);
+
+  // ── Handlers ──────────────────────────────────────────────────────────────
+  const advanceSuggestion = () => {
+    if (mascotAnim === "joy") return;
+    setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
+    setMascotAnim("lookaround");
+  };
+
+  // useCallback keeps the function reference stable so React.memo on
+  // MascotDisplay doesn't see new props on unrelated re-renders.
+  const handleLookaroundComplete = useCallback(() => setMascotAnim("idle"), []);
+  const handleJoyComplete = useCallback(() => setScreen("VOICE_INPUT"), [setScreen]);
+
+  const handleLaunch = useCallback(
+    (e: React.MouseEvent, topic: string) => {
+      e.stopPropagation();
+      setCurrentStoryTopic(topic);
+      setMascotAnim("joy");
+    },
+    [setCurrentStoryTopic],
+  );
+
+  const handleTextSubmit = () => {
+    const t = textInput.trim();
+    if (!t) return;
+    setCurrentStoryTopic(t);
+    setTextInput("");
+    setScreen("VOICE_INPUT");
+  };
 
   const handleMicTap = () => {
-    setCurrentStoryTopic('');
-    setScreen('VOICE_INPUT');
+    setCurrentStoryTopic("");
+    setScreen("VOICE_INPUT");
   };
 
-  const handleThemeTap = (topic: string) => {
-    setCurrentStoryTopic(topic);
-    setScreen('VOICE_INPUT');
-  };
-
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div
-      style={{
-        position: 'absolute', inset: 0,
-        margin: '0 auto', maxWidth: 480, // restricts width to a mobile aspect ratio
-        background: 'var(--wt-bg-primary)',
-        display: 'flex', flexDirection: 'column',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        paddingBottom: 'calc(80px + env(safe-area-inset-bottom))',
-        boxShadow: '0 0 40px rgba(0,0,0,0.5)',
-      }}
-    >
-      {/* Status bar spacer */}
-      <div style={{ height: 'calc(48px + env(safe-area-inset-top))', flexShrink: 0 }} />
+    <>
+      <style>{`.wt-home-input::placeholder{color:var(--wt-text-muted);opacity:1;}`}</style>
 
-      {/* Greeting — 92px zone */}
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        style={{
-          padding: '0 24px',
-          height: 92,
-          display: 'flex',
-          alignItems: 'center',
-          background: 'linear-gradient(180deg, rgba(45,53,97,0.4) 0%, transparent 100%)',
-          flexShrink: 0,
-        }}
-      >
-        <h1
-          style={{
-            fontFamily: 'var(--wt-font-display)',
-            fontSize: 24,
-            fontWeight: 700,
-            color: 'var(--wt-text-primary)',
-            animation: 'wt-breathe-opacity 4s ease-in-out infinite',
-          }}
-        >
-          {getGreeting(profile.name || 'friend')}
-        </h1>
-      </motion.div>
-
-      {/* Companion Zone — 300px */}
       <div
         style={{
-          position: 'relative',
-          height: 300,
-          margin: '0 16px',
-          borderRadius: 'var(--wt-radius-lg)',
-          background: 'var(--wt-gradient-dusk)',
-          overflow: 'hidden',
-          flexShrink: 0,
+          position: "absolute",
+          inset: 0,
+          margin: "0 auto",
+          maxWidth: 480,
+          backgroundImage: `url(${heroIllustration})`,
+          backgroundSize: "cover",
+          backgroundPosition: "33% 55%",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          boxShadow: "0 0 60px rgba(0,0,0,0.6)",
         }}
       >
-        {/* Time-aware tint */}
-        <div style={{ position: 'absolute', inset: 0, background: bgTint }} />
-        {/* Ambient particles */}
-        <AmbientParticles theme="night" count={12} />
-
-        {/* Companion centered at bottom */}
-        <div style={{
-          position: 'absolute', bottom: 16, left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 2,
-        }}>
-          <CompanionPlaceholder state="idle_home" size={200} />
-        </div>
-      </div>
-
-      {/* Story Prompt Card — glass-morphism */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2, duration: 0.4 }}
-        style={{
-          margin: '16px 16px 40px', // extra bottom margin for the mic button overlap
-          height: 120, // fixed 120px height per spec
-          background: 'var(--wt-bg-glass)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          borderRadius: 'var(--wt-radius-lg)',
-          border: '1px solid rgba(255,248,240,0.08)',
-          display: 'flex', flexDirection: 'column', alignItems: 'center',
-          position: 'relative',
-          flexShrink: 0,
-        }}
-      >
-        <p
+        {/* Dark overlay — sits above the bg image, below all content */}
+        <div
           style={{
-            fontFamily: 'var(--wt-font-primary)',
-            fontSize: 22, fontWeight: 600,
-            color: 'var(--wt-text-primary)',
-            textAlign: 'center',
-            position: 'absolute', top: 24,
-            animation: 'wt-breathe-opacity 4s ease-in-out infinite',
-            padding: '0 24px',
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(rgba(13,13,26,0.85),rgba(13,13,26,1))",
+            pointerEvents: "none",
+          }}
+        />
+
+        {/* ── SCROLLABLE BODY — header scrolls with content ──────────────── */}
+        <div
+          style={{
+            position: "relative",
+            flex: 1,
+            overflowY: "auto",
+            overflowX: "hidden",
+            scrollbarWidth: "none",
+            paddingBottom: "64px",
           }}
         >
-          What story shall we tell tonight? ✦
-        </p>
-        {/* Mic button — 80px circle overlapping bottom border */}
-        <button
-          onClick={handleMicTap}
-          aria-label="Start story with voice"
-          style={{
-            position: 'absolute', bottom: -40,
-            width: 80, height: 80, borderRadius: '50%',
-            background: 'var(--wt-accent-gold)',
-            border: 'none', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: 'var(--wt-glow-gold)',
-            animation: 'wt-pulse-scale 2s ease-in-out infinite',
-          }}
-        >
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 14C13.6569 14 15 12.6569 15 11V5C15 3.34315 13.6569 2 12 2C10.3431 2 9 3.34315 9 5V11C9 12.6569 10.3431 14 12 14Z" fill="white"/>
-            <path d="M19 10V11C19 14.866 15.866 18 12 18M12 18C8.13401 18 5 14.866 5 11V10M12 18V22M8 22H16" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
-      </motion.div>
+          <HomeHeader greeting={greeting} onLibraryPress={() => setScreen("LIBRARY")} onParentPress={() => setScreen("PARENT_GATE")} />
 
-      {/* Recent Stories */}
-      <div style={{ margin: '24px 0 0', flexShrink: 0 }}>
-        <div style={{ padding: '0 24px 12px', fontFamily: 'var(--wt-font-primary)', fontSize: 16, fontWeight: 600, color: 'var(--wt-text-secondary)' }}>
-          Recent Stories
-        </div>
-        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: '0 24px 8px', scrollbarWidth: 'none' }}>
-          {recentStories.length === 0 ? (
-            /* Empty state */
-            <div style={{
-              width: 160, height: 200, borderRadius: 'var(--wt-radius-md)',
-              background: 'var(--wt-bg-secondary)',
-              border: '1px solid rgba(255,248,240,0.08)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center',
-              flexShrink: 0, overflow: 'hidden',
-            }}>
-              <div style={{ height: 120, width: '100%', background: 'rgba(45,53,97,0.3)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 8 }}>
-                 <span style={{ fontSize: 48, transform: 'translateY(12px)' }}>🦊</span>
-                 <span style={{ fontSize: 32 }}>📚</span>
+          <RecentStoriesRow stories={recentStories} />
+
+          {/* ── COMPANION ZONE ──────────────────────────────────────────── */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.24, duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
+            style={{ padding: "0 0 28px" }}
+          >
+            <div style={{ marginLeft: "16px" }}>
+              <SectionLabel>Ideas from Spark</SectionLabel>
+            </div>
+
+            {/* Dusk card — tapping anywhere cycles to next suggestion */}
+            <div
+              onClick={advanceSuggestion}
+              style={{
+                borderRadius: "var(--wt-radius-lg)",
+                borderBottomLeftRadius: 0,
+                borderBottomRightRadius: 0,
+                background: "var(--wt-gradient-dusk)",
+                overflow: "hidden",
+                cursor: "pointer",
+                boxShadow: "inset 0 0 48px rgba(88,86,168,0.22), 0 4px 28px rgba(0,0,0,0.4)",
+                display: "flex",
+                flexDirection: "column",
+                position: "relative",
+              }}
+            >
+              {/* Static star field */}
+              <div style={{ position: "absolute", inset: 0, zIndex: 1, pointerEvents: "none" }} aria-hidden>
+                {STARS.map((s, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      position: "absolute",
+                      width: s.w,
+                      height: s.w,
+                      borderRadius: "50%",
+                      background: "var(--wt-text-primary)",
+                      left: `${s.left}%`,
+                      top: `${s.top}%`,
+                      opacity: s.op,
+                      animation: `wt-twinkle ${s.dur}s ease-in-out ${s.del}s infinite`,
+                    }}
+                  />
+                ))}
               </div>
-              <div style={{ padding: '12px 10px', display: 'flex', flex: 1, alignItems: 'center' }}>
-                <span style={{
-                  fontFamily: 'var(--wt-font-primary)', fontSize: 13, fontWeight: 500,
-                  color: 'var(--wt-text-muted)', textAlign: 'center', lineHeight: 1.4,
-                }}>
-                  Your stories will appear here
+
+              <AmbientParticles theme="night" count={7} />
+
+              {/* Suggestion carousel — re-renders on suggIdx; mascot is separate */}
+              <SuggestionCarousel suggestions={SUGGESTIONS} suggIdx={suggIdx} onLaunch={handleLaunch} />
+
+              {/* Mascot — React.memo prevents re-render on suggIdx changes */}
+              <MascotDisplay anim={mascotAnim} onLookaroundComplete={handleLookaroundComplete} onJoyComplete={handleJoyComplete} />
+
+              {/* Progress dots */}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  gap: 5,
+                  paddingBottom: 16,
+                  paddingTop: 6,
+                  position: "relative",
+                  zIndex: 5,
+                  flexShrink: 0,
+                }}
+              >
+                {SUGGESTIONS.map((_, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      width: i === suggIdx ? 20 : 5,
+                      height: 5,
+                      borderRadius: 3,
+                      background: i === suggIdx ? "var(--wt-accent-amber)" : "rgba(255,248,240,0.18)",
+                      transition: "width 0.3s ease, background 0.3s ease",
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Bottom vignette — fades fully to match dark overlay */}
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: 96,
+                  background: "linear-gradient(to top, rgba(13,13,26,1) 0%, rgba(13,13,26,0.7) 40%, transparent 100%)",
+                  zIndex: 4,
+                  pointerEvents: "none",
+                }}
+              />
+
+              {/* "tap for next" hint */}
+              <div style={{ position: "absolute", top: 8, right: 14, zIndex: 6 }}>
+                <span
+                  style={{
+                    fontFamily: "var(--wt-font-primary)",
+                    fontSize: 11,
+                    color: "rgba(255,248,240,0.28)",
+                  }}
+                >
+                  tap for next ›
                 </span>
               </div>
             </div>
-          ) : (
-            recentStories.map((story) => (
-              <div
-                key={story.id}
-                style={{
-                  width: 160, height: 200, borderRadius: 'var(--wt-radius-md)',
-                  background: 'var(--wt-bg-secondary)',
-                  border: '1px solid rgba(255,248,240,0.08)',
-                  flexShrink: 0, cursor: 'pointer', overflow: 'hidden',
-                }}
-              >
-                <div style={{
-                  width: '100%', height: 120,
-                  background: story.thumbnailBase64
-                    ? `url(data:image/png;base64,${story.thumbnailBase64}) center/cover`
-                    : 'var(--wt-bg-surface)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  {!story.thumbnailBase64 && <span style={{ fontSize: 32 }}>✨</span>}
-                </div>
-                <div style={{ padding: '8px 10px' }}>
-                  <div style={{
-                    fontFamily: 'var(--wt-font-primary)', fontSize: 13,
-                    color: 'var(--wt-text-primary)', fontWeight: 600,
-                    overflow: 'hidden', display: '-webkit-box',
-                    WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-                  }}>
-                    {story.title}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
+          </motion.div>
+
+          <div style={{ height: 8 }} />
+        </div>
+        {/* end scrollable */}
+
+        {/* ── INPUT BAR — floats over content, no flex space reserved ──── */}
+        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10 }}>
+          <StoryInputBar value={textInput} onChange={setTextInput} onSubmit={handleTextSubmit} onMicTap={handleMicTap} />
         </div>
       </div>
-
-      {/* Quick Themes */}
-      <div style={{ margin: '16px 0 0', flexShrink: 0 }}>
-        <div style={{ padding: '0 24px 12px', fontFamily: 'var(--wt-font-primary)', fontSize: 16, fontWeight: 600, color: 'var(--wt-text-secondary)' }}>
-          Try tonight:
-        </div>
-        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '0 24px 8px', scrollbarWidth: 'none' }}>
-          {QUICK_THEMES.map((theme) => (
-            <button
-              key={theme.topic}
-              onClick={() => handleThemeTap(theme.topic)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '10px 16px',
-                height: 48,
-                borderRadius: 'var(--wt-radius-full)',
-                background: 'var(--wt-bg-surface)',
-                border: '1px solid rgba(255,248,240,0.1)',
-                color: 'var(--wt-text-primary)',
-                fontFamily: 'var(--wt-font-primary)',
-                fontSize: 14, fontWeight: 500,
-                cursor: 'pointer',
-                flexShrink: 0, whiteSpace: 'nowrap',
-              }}
-            >
-              <span style={{ fontSize: 18 }}>{theme.emoji}</span>
-              {theme.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <BottomNav />
-    </div>
+    </>
   );
 }
