@@ -250,7 +250,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <AppProvider>
-        <StoryTransitionScreen topic="dino park" onComplete={() => {}} />
+        <AppRouter />
       </AppProvider>
     </ThemeProvider>
   );

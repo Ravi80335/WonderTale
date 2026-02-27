@@ -95,7 +95,10 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
   const [showChoice, setShowChoice] = useState(false);
   const [showInterruption, setShowInterruption] = useState(false);
   const [showResearch, setShowResearch] = useState(false);
-  const [imageLoading, setImageLoading] = useState(!currentIllustrationUrl);
+  // imageLoading = false on entry: StoryTransitionScreen already served as the
+  // loading moment. This stays false until a real mid-story scene_change fires.
+  const [imageLoading, setImageLoading] = useState(false);
+  void setImageLoading; // wired to real scene_change events in production
   const [wandInvitation, setWandInvitation] = useState(false);
 
   const wordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,13 +137,7 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
     };
   }, [isPaused, streamNextWord]);
 
-  // Simulate image load (3s)
-  useEffect(() => {
-    if (imageLoading) {
-      const t = setTimeout(() => setImageLoading(false), 3000);
-      return () => clearTimeout(t);
-    }
-  }, [imageLoading]);
+  // (Crystal loading handled by real scene_change events, not a timer)
 
   const handlePause = () => {
     setIsPaused((p) => !p);

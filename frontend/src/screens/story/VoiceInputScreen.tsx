@@ -9,6 +9,9 @@ import { useAudioCapture } from '../../hooks/useAudioCapture';
 import { useApp } from '../../context/AppContext';
 import type { VoiceInputState, CompanionState } from '../../types';
 
+// Shared with StoryTransitionScreen — companion lands here before handoff
+export const TRANSITION_COMPANION_TOP_PCT = 0.28;
+
 // Floating idea bubbles — illustrated circles per spec §5.1
 const IDEA_BUBBLES = [
   { emoji: '🦕', x: '8%',  y: '12%', size: 50, hue: 'rgba(127,182,133,0.25)' },
@@ -218,18 +221,54 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           ))}
       </AnimatePresence>
 
-      {/* ── Companion ── */}
-      <motion.div
-        layout
-        style={{ position: "relative", zIndex: 2, marginTop: 72 }}
-        animate={{
-          scale: voiceState === "LAUNCHING" ? 1.15 : 1,
-          opacity: voiceState === "LAUNCHING" ? 0 : 1,
-        }}
-        transition={{ duration: 0.4, opacity: { delay: 0.7, duration: 0.25 } }}
-      >
-        <CompanionPlaceholder state={companionState} size={200} />
-      </motion.div>
+      {/* ── Companion ──
+           Normal: in flex flow.
+           LAUNCHING: keep invisible spacer in flex (holds layout) while the
+           real companion flies fixed to StoryTransitionScreen coords.        */}
+
+      {/* Spacer — always in flex flow so buttons never jump */}
+      <div style={{
+        position: 'relative', zIndex: 2, marginTop: 72,
+        width: 200, height: 200, flexShrink: 0,
+      }}>
+        {/* In-flow companion — hidden while fixed flier takes over */}
+        {voiceState !== 'LAUNCHING' && (
+          <CompanionPlaceholder state={companionState} size={200} />
+        )}
+      </div>
+
+      {/* Fixed companion that flies to transition coords on LAUNCHING */}
+      <AnimatePresence>
+        {voiceState === 'LAUNCHING' && (
+          <motion.div
+            key="companion-fly"
+            initial={{
+              position: 'fixed' as const,
+              top: 'calc(17% + 72px)', // match where it was in flex flow
+              left: '50%',
+              x: '-50%',
+              opacity: 1,
+              scale: 1,
+            }}
+            animate={{
+              top: `calc(${TRANSITION_COMPANION_TOP_PCT * 100}% - 100px)`,
+              left: '50%',
+              x: '-50%',
+              opacity: 1,
+              scale: 1,
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.65, ease: [0.25, 0.46, 0.45, 0.94] }}
+            style={{
+              position: 'fixed',
+              zIndex: 50,
+              pointerEvents: 'none',
+            }}
+          >
+            <CompanionPlaceholder state="casting_spell" size={200} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Centre content ── */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 20, zIndex: 2, width: "100%", padding: "0 28px" }}>

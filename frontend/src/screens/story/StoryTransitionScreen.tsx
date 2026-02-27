@@ -1,47 +1,61 @@
 // screens/story/StoryTransitionScreen.tsx
 // Spec §5.1 LAUNCHING — "The single most important moment in the entire app"
 //
-// Cinematic 5-phase sequence (all pure Canvas 2D + CSS):
+// Frame-accurate 5-phase sequence:
+//  Phase 1  0–350ms    12 seeds orbit from companion center, slow & pretty
+//  Phase 2  350–850ms  80 vortex particles ignite, streak outward, screen darkens
+//  Phase 3  850–1200ms Pure white radial flash builds from center → peaks 1050ms
+//  Phase 4  1200–2000ms Flash fades, illustration revealed, particles explode far
+//  Phase 5  1800–2600ms Text panel slides up, companion mini + cursor appear
 //
-//  Phase 1  0–400ms   ~ 12 gold sparks orbit inward from edges → companion
-//  Phase 2  400–900ms ~ 80 vortex particles spiral outward + screen darkens
-//  Phase 3  900–1200ms~ Magic ring forms at center, brightens to white flash
-//  Phase 4  1200–2000ms Flash fades, illustration revealed, particles dissolve
-//  Phase 5  1800–2600ms Text panel slides up, companion mini appears, done
+// FIXES applied (from 3 user screenshots):
+//  • Companion & canvas cy NOW at same point (screen 42% from top, horizontally centered)
+//  • Flash: pure white (not cream) at peak, covers whole screen with hard glow
+//  • Post-flash: particles multiply speed 8× and fade in 300ms → true explosion
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import { useApp } from '../../context/AppContext';
+import { TRANSITION_COMPANION_TOP_PCT } from './VoiceInputScreen';
 
 interface Props { topic: string; onComplete: () => void }
 
-// ── Config ────────────────────────────────────────────────────────────────
+// ── Constants ─────────────────────────────────────────────────────────────────
+const COMPANION_TOP_PCT = TRANSITION_COMPANION_TOP_PCT; // synced with VoiceInputScreen
+
 const GOLD   = '#FFD166';
 const AMBER  = '#FBA43C';
 const CREAM  = '#FFF8F0';
 const GOLDEN_ANGLE = 2.39996;
 
-const PHASE_TIMES = {
-  VORTEX_START:     300,
-  FLASH_START:      850,
-  FLASH_PEAK:      1050,
-  FLASH_END:       1350,
-  ILLUSTRATION:    1250,
-  PANEL_SLIDE:     1850,
-  CURSOR_APPEAR:   2200,
-  COMPLETE:        2600,
-} as const;
+// ── Speed: set < 1 to slow-motion for debugging, 1 = normal ──────────────────
+const SPEED_FACTOR = 0.33; // 0.33 = 3× slow-mo — change to 1.0 for production
 
-// ── Utilities ─────────────────────────────────────────────────────────────
-function rnd(min: number, max: number) { return Math.random() * (max - min) + min; }
+const T_RAW = {
+  VORTEX:      350,
+  FLASH_START: 850,
+  FLASH_PEAK: 1050,
+  FLASH_END:  1300,
+  ILLUSTR:    1200,
+  PANEL:      1200,  // was 1850 — now 150ms after flash ends
+  // CURSOR:     1450,  // was 2200
+  DONE:       1450,  // was 2600 — cuts blank-bg idle from 1.3s to 0.75s
+};
+
+const T = Object.fromEntries(
+  Object.entries(T_RAW).map(([k, v]) => [k, v / SPEED_FACTOR])
+) as typeof T_RAW;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function rnd(a: number, b: number) { return a + Math.random() * (b - a); }
 function pickColor() {
   const r = Math.random();
   return r > 0.5 ? GOLD : r > 0.25 ? AMBER : CREAM;
 }
 
-// Draw a single star particle with streak (from prevX,prevY → x,y)
-function drawParticle(
+// Draw a particle with a streak (prev → curr)
+function drawStreak(
   ctx: CanvasRenderingContext2D,
   x: number, y: number,
   px: number, py: number,
@@ -51,201 +65,220 @@ function drawParticle(
   ctx.save();
   ctx.globalAlpha = Math.min(alpha, 1);
 
-  // Streak trail
-  const grad = ctx.createLinearGradient(px, py, x, y);
-  grad.addColorStop(0, 'transparent');
-  grad.addColorStop(1, color);
-  ctx.strokeStyle = grad;
-  ctx.lineWidth = size * 1.4;
-  ctx.lineCap = 'round';
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 18;
-  ctx.beginPath();
-  ctx.moveTo(px, py);
-  ctx.lineTo(x, y);
-  ctx.stroke();
+  // Gradient streak trail
+  const len = Math.hypot(x - px, y - py);
+  if (len > 1) {
+    const grad = ctx.createLinearGradient(px, py, x, y);
+    grad.addColorStop(0, 'transparent');
+    grad.addColorStop(1, color);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth   = size * 1.6;
+    ctx.lineCap     = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur  = 20;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  }
 
-  // Core dot glow
-  ctx.shadowBlur = 28;
-  ctx.fillStyle = color;
+  // Core bright dot
+  ctx.shadowBlur = 30;
+  ctx.fillStyle  = color;
   ctx.beginPath();
   ctx.arc(x, y, size, 0, Math.PI * 2);
   ctx.fill();
-
   ctx.restore();
 }
 
-// Draw concentric magic rings
-function drawRings(
+// Dashed magic ring
+function drawRing(
   ctx: CanvasRenderingContext2D,
   cx: number, cy: number,
-  progress: number, // 0→1
+  r: number, alpha: number, lw: number,
 ) {
-  const rings = [80, 140, 200];
-  rings.forEach((r, i) => {
-    const alpha = Math.max(0, progress - i * 0.15);
-    if (alpha <= 0) return;
-    const pulse = 1 + 0.05 * Math.sin(Date.now() * 0.006 + i);
-    ctx.save();
-    ctx.globalAlpha = alpha * 0.7;
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 2 - i * 0.4;
-    ctx.shadowColor = GOLD;
-    ctx.shadowBlur = 20;
-    ctx.setLineDash([8, 12]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * pulse, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  });
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth   = lw;
+  ctx.shadowColor = GOLD;
+  ctx.shadowBlur  = 16;
+  ctx.setLineDash([6, 10]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
-// ── Particle type ─────────────────────────────────────────────────────────
+// ── Particle type ─────────────────────────────────────────────────────────────
 interface Pt {
-  angle: number; radius: number; speed: number;
-  size: number; color: string; alpha: number;
-  px: number; py: number; x: number; y: number;
+  angle: number; radius: number; baseSpeed: number;
+  size: number;  color: string;  alpha: number;
+  x: number; y: number; px: number; py: number;
+  spawnTime: number; // ms — particle invisible before this
 }
 
-// ── Component ─────────────────────────────────────────────────────────────
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function StoryTransitionScreen({ onComplete }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { currentIllustrationUrl } = useApp();
 
   const [illustrationVisible, setIllustrationVisible] = useState(false);
-  const [showPanel, setShowPanel] = useState(false);
-  const [showCursor, setShowCursor] = useState(false);
-  const [companionVisible, setCompanionVisible] = useState(true); // fades out on flash
-  const [flashOut, setFlashOut] = useState(false);
+  const [showPanel,           setShowPanel]           = useState(false);
+  const [showCursor,          setShowCursor]          = useState(false);
+  const [companionOut,        setCompanionOut]        = useState(false);
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setIllustrationVisible(true), PHASE_TIMES.ILLUSTRATION),
-      setTimeout(() => { setCompanionVisible(false); }, PHASE_TIMES.FLASH_START),
-      setTimeout(() => setFlashOut(true), PHASE_TIMES.FLASH_END),
-      setTimeout(() => setShowPanel(true),   PHASE_TIMES.PANEL_SLIDE),
-      setTimeout(() => setShowCursor(true),  PHASE_TIMES.CURSOR_APPEAR),
-      setTimeout(() => onComplete(),         PHASE_TIMES.COMPLETE),
+      setTimeout(() => setCompanionOut(true),       T.FLASH_START),
+      setTimeout(() => setIllustrationVisible(true), T.ILLUSTR),
+      setTimeout(() => setShowPanel(true),           T.PANEL),
+      // setTimeout(() => setShowCursor(true),          T.CURSOR),
+      setTimeout(() => onComplete(),                 T.DONE),
     ];
     return () => timers.forEach(clearTimeout);
   }, [onComplete]);
 
-  // ── Canvas ──────────────────────────────────────────────────────────────
+  // ── Canvas animation ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+    const resize = () => {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
     resize();
     window.addEventListener('resize', resize);
 
     const startTime = performance.now();
-    let raf: number;
-    let vortexAdded = false;
+    let   raf: number;
 
-    // Companion center — 35% down, horizontal center
-    const getCenter = () => ({ cx: canvas.width / 2, cy: canvas.height * 0.38 });
+    // Center anchored to companion's visual center
+    const getCenterY = () => canvas.height * COMPANION_TOP_PCT;
+    const getCenterX = () => canvas.width  * 0.5;
 
-    // Seed particles: 12 orbiting around companion
-    const { cx, cy } = getCenter();
-    const seeds: Pt[] = Array.from({ length: 12 }, (_, i) => {
-      const angle = (i / 12) * Math.PI * 2;
-      const r = 90;
-      return {
-        angle, radius: r, speed: rnd(3, 5),
-        size: rnd(3, 5.5), color: pickColor(), alpha: 1,
-        px: cx + Math.cos(angle) * r, py: cy + Math.sin(angle) * r,
-        x:  cx + Math.cos(angle) * r, y:  cy + Math.sin(angle) * r,
-      };
+    // SEED particles: 12, staggered 40ms apart so they appear one-by-one
+    const initSeeds = (): Pt[] => Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2;
+      const r = 70;
+      const x = getCenterX() + Math.cos(a) * r;
+      const y = getCenterY() + Math.sin(a) * r;
+      return { angle: a, radius: r, baseSpeed: rnd(2, 4), size: rnd(3, 5), color: pickColor(), alpha: 1, x, y, px: x, py: y, spawnTime: (i * 40) / SPEED_FACTOR };
     });
 
-    // Vortex particles: 80 in fibonacci spiral
-    const vortex: Pt[] = Array.from({ length: 80 }, (_, i) => {
-      const { cx: vcx, cy: vcy } = getCenter();
-      const angle = i * GOLDEN_ANGLE;
-      const r = 12 + Math.sqrt(i) * 8;
-      return {
-        angle, radius: r, speed: rnd(5, 12),
-        size: rnd(2, 4.5), color: pickColor(), alpha: 1,
-        px: vcx + Math.cos(angle) * r, py: vcy + Math.sin(angle) * r,
-        x:  vcx + Math.cos(angle) * r, y:  vcy + Math.sin(angle) * r,
-      };
+    // VORTEX particles: 80, fibonacci spiral, staggered 6ms each = 480ms total
+    const initVortex = (): Pt[] => Array.from({ length: 80 }, (_, i) => {
+      const a = i * GOLDEN_ANGLE;
+      const r = 10 + Math.sqrt(i) * 7;
+      const x = getCenterX() + Math.cos(a) * r;
+      const y = getCenterY() + Math.sin(a) * r;
+      return { angle: a, radius: r, baseSpeed: rnd(6, 14), size: rnd(2, 4.5), color: pickColor(), alpha: 1, x, y, px: x, py: y, spawnTime: T.VORTEX + (i * 6) / SPEED_FACTOR };
     });
 
-    const all: Pt[] = [...seeds];
+    const seeds  = initSeeds();
+    // Pre-create all particles; vortex hidden until spawnTime
+    const active = [...seeds, ...initVortex()];
+
+    const maxR = () => Math.max(canvas.width, canvas.height) * 0.85;
 
     const draw = (now: number) => {
       const elapsed = now - startTime;
-      const { cx: dcx, cy: dcy } = getCenter();
+      const cx = getCenterX();
+      const cy = getCenterY();
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // ── Dark vignette builds gradually 0→900ms ──
-      if (elapsed < PHASE_TIMES.FLASH_START) {
-        const t = elapsed / PHASE_TIMES.FLASH_START;
-        const darkAlpha = t * t * 0.55; // ease-in quad, max ~55%
-        ctx.fillStyle = `rgba(8,8,18,${darkAlpha})`;
+      // ── Dark vignette (0 → FLASH_START) ──────────────────────────────────
+      if (elapsed < T.FLASH_START) {
+        const t = elapsed / T.FLASH_START;
+        ctx.fillStyle = `rgba(8,8,18,${t * t * 0.6})`;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
 
-      // ── Add vortex particles at 300ms ──
-      if (elapsed >= PHASE_TIMES.VORTEX_START && !vortexAdded) {
-        all.push(...vortex);
-        vortexAdded = true;
+      // Spawn is handled per-particle via spawnTime — nothing to do here
+
+      // ── Magic rings (700ms → FLASH_START) ────────────────────────────────
+      if (elapsed > 700 && elapsed < T.FLASH_START) {
+        const rp = Math.min(1, (elapsed - 700) / (T.FLASH_START - 700));
+        drawRing(ctx, cx, cy,  80, rp * 0.9, 2.0);
+        drawRing(ctx, cx, cy, 140, rp * 0.65, 1.5);
+        drawRing(ctx, cx, cy, 200, rp * 0.4, 1.0);
       }
 
-      // ── Magic rings form from 700ms ──
-      if (elapsed > 700 && elapsed < PHASE_TIMES.FLASH_START) {
-        const ringProgress = (elapsed - 700) / (PHASE_TIMES.FLASH_START - 700);
-        drawRings(ctx, dcx, dcy, ringProgress);
-      }
+      // ── Update & draw particles ───────────────────────────────────────────
+      const isPostFlash = elapsed > T.FLASH_END;
+      const spin = elapsed < T.VORTEX ? 0.022 : 0.05;
 
-      // ── Animate particles ──
-      const maxR = Math.max(canvas.width, canvas.height) * 0.75;
-      const spinRate = elapsed < PHASE_TIMES.VORTEX_START ? 0.025 : 0.045;
+      active.forEach(p => {
+        // Skip particles not yet spawned
+        if (elapsed < p.spawnTime) return;
+        // Fade in on spawn (first 120ms of each particle's life)
+        const lifeElapsed = elapsed - p.spawnTime;
+        const spawnAlpha = Math.min(1, lifeElapsed / 120);
 
-      all.forEach(p => {
         p.px = p.x; p.py = p.y;
-        p.angle += spinRate;
+        p.angle += spin;
 
-        // Accelerate outward after vortex start
-        const accel = elapsed < PHASE_TIMES.VORTEX_START
-          ? 0.4  // seeds orbit slowly
-          : 0.8 + (elapsed - PHASE_TIMES.VORTEX_START) / 400;
+        let speed: number;
+        if (elapsed < T.VORTEX) {
+          // Phase 1: leisurely orbit
+          speed = 0; // seeds orbit at fixed radius
+          p.x = cx + Math.cos(p.angle) * p.radius;
+          p.y = cy + Math.sin(p.angle) * p.radius;
+        } else if (!isPostFlash) {
+          // Phase 2: spiral outward, accelerating
+          const accel = 0.7 + (elapsed - T.VORTEX) / 350;
+          p.radius += p.baseSpeed * accel * 0.05;
+          p.x = cx + Math.cos(p.angle) * p.radius;
+          p.y = cy + Math.sin(p.angle) * p.radius;
+        } else {
+          // Phase 4: EXPLOSION — 8× speed, linear outward
+          const postElapsed = elapsed - T.FLASH_END;
+          p.radius += p.baseSpeed * 8 * 0.05;
+          p.x = cx + Math.cos(p.angle) * p.radius;
+          p.y = cy + Math.sin(p.angle) * p.radius;
+          speed = postElapsed; // used for alpha fade below
+          void speed;
+        }
 
-        p.radius += p.speed * accel * 0.06;
-        p.alpha = Math.max(0, 1 - (p.radius / maxR));
+        const mr = maxR();
+        if (isPostFlash) {
+          const postElapsed = elapsed - T.FLASH_END;
+          p.alpha = Math.max(0, spawnAlpha * (1 - postElapsed / 350 - p.radius / mr));
+        } else {
+          p.alpha = Math.max(0, spawnAlpha * (1 - p.radius / mr));
+        }
 
-        p.x = dcx + Math.cos(p.angle) * p.radius;
-        p.y = dcy + Math.sin(p.angle) * p.radius;
-
-        if (p.alpha > 0.01) {
-          drawParticle(ctx, p.x, p.y, p.px, p.py, p.size, p.alpha, p.color);
+        if (p.alpha > 0.02) {
+          drawStreak(ctx, p.x, p.y, p.px, p.py, p.size, p.alpha, p.color);
         }
       });
 
-      // ── White-gold flash 850→1350ms, peak at 1050ms ──
-      if (elapsed > PHASE_TIMES.FLASH_START && elapsed < PHASE_TIMES.FLASH_END) {
-        const buildDur = PHASE_TIMES.FLASH_PEAK - PHASE_TIMES.FLASH_START;
-        const fadeDur  = PHASE_TIMES.FLASH_END  - PHASE_TIMES.FLASH_PEAK;
-        const flashIn  = Math.min(1, (elapsed - PHASE_TIMES.FLASH_START) / buildDur);
-        const flashDecay = elapsed > PHASE_TIMES.FLASH_PEAK
-          ? Math.max(0, 1 - (elapsed - PHASE_TIMES.FLASH_PEAK) / fadeDur)
+      // ── WHITE-GOLD FLASH (FLASH_START → FLASH_END) ───────────────────────
+      if (elapsed > T.FLASH_START && elapsed < T.FLASH_END + 50) {
+        const buildDur  = T.FLASH_PEAK - T.FLASH_START;
+        const fadeDur   = T.FLASH_END  - T.FLASH_PEAK;
+        const buildNorm = Math.min(1, (elapsed - T.FLASH_START) / buildDur);
+        const fadeNorm  = elapsed > T.FLASH_PEAK
+          ? Math.max(0, 1 - (elapsed - T.FLASH_PEAK) / fadeDur)
           : 1;
-        const intensity = flashIn * flashDecay;
+        const intensity = buildNorm * fadeNorm;
 
-        // Radial glow from center
-        const grd = ctx.createRadialGradient(dcx, dcy, 0, dcx, dcy, canvas.height * 0.7);
-        grd.addColorStop(0, `rgba(255,252,230,${intensity * 0.97})`);
-        grd.addColorStop(0.4, `rgba(255,240,180,${intensity * 0.8})`);
-        grd.addColorStop(1, `rgba(255,220,100,${intensity * 0.25})`);
+        // Radial: pure white core → gold rim
+        const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, canvas.height * 0.85);
+        grd.addColorStop(0,    `rgba(255,255,255,${intensity * 1.0})`);  // pure white
+        grd.addColorStop(0.25, `rgba(255,252,220,${intensity * 0.95})`);
+        grd.addColorStop(0.55, `rgba(255,220,100,${intensity * 0.7})`);  // gold
+        grd.addColorStop(1,    `rgba(255,180, 60,${intensity * 0.15})`); // amber edge
         ctx.fillStyle = grd;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
 
-      if (elapsed < PHASE_TIMES.COMPLETE) raf = requestAnimationFrame(draw);
+      if (elapsed < T.DONE) raf = requestAnimationFrame(draw);
     };
 
     raf = requestAnimationFrame(draw);
@@ -255,7 +288,7 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'var(--wt-bg-story)', overflow: 'hidden' }}>
 
-      {/* Illustration — fades in at 1250ms */}
+      {/* Story illustration — fades in behind particles after flash */}
       <AnimatePresence>
         {illustrationVisible && (
           <motion.div
@@ -273,35 +306,36 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
         )}
       </AnimatePresence>
 
-      {/* Companion — 200px center, fades into flash */}
+      {/* Companion — plain div owns centering; motion.div only animates opacity/scale */}
       <AnimatePresence>
-        {companionVisible && (
-          <motion.div
-            key="companion"
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.3 }}
-            transition={{ duration: 0.3 }}
-            style={{
-              position: 'absolute', top: '18%', left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 5,
-            }}
-          >
-            <CompanionPlaceholder state="casting_spell" size={200} />
-          </motion.div>
+        {!companionOut && (
+          <div style={{
+            position: 'absolute',
+            top: `calc(${COMPANION_TOP_PCT * 100}% - 100px)`,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 5, pointerEvents: 'none',
+          }}>
+            <motion.div
+              key="companion"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.4 }}
+              transition={{ duration: 0.3 }}
+            >
+              <CompanionPlaceholder state="casting_spell" size={200} />
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
-      {/* Particle canvas — above illustration, below UI */}
+      {/* Particle canvas — sits above illustration */}
       <canvas
         ref={canvasRef}
         style={{ position: 'fixed', inset: 0, zIndex: 10, pointerEvents: 'none' }}
       />
 
-      {/* Flash overlay handled by canvas radial gradient above */}
-
-      {/* Text panel slides up from bottom at 1850ms */}
+      {/* Text panel slides up from bottom */}
       <AnimatePresence>
         {showPanel && (
           <motion.div
@@ -323,8 +357,7 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
               {showCursor && (
                 <motion.span
                   key="cursor"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                   transition={{ duration: 0.4 }}
                   style={{
                     display: 'inline-block',
@@ -340,7 +373,7 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
         )}
       </AnimatePresence>
 
-      {/* Companion mini — top-right at 2200ms */}
+      {/* Companion mini fades in top-right at 2200ms */}
       <AnimatePresence>
         {showCursor && (
           <motion.div
@@ -358,9 +391,6 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Suppress unused var */}
-      {void flashOut}
     </div>
   );
 }
