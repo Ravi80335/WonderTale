@@ -1,5 +1,4 @@
 // hooks/useWebSocket.ts — WS connection to backend (Spec §README WebSocket Protocol)
-// TODO: ElevenLabs integration for audio streaming handled separately
 
 import { useRef, useState, useCallback } from 'react';
 import { getUserId } from '../lib/auth';
@@ -7,34 +6,42 @@ import type { WsServerMessage, WsClientMessage } from '../types';
 
 const WS_URL = 'ws://localhost:8000/ws/session';
 
+export interface UseWebSocketOptions {
+  onAudioData?: (pcm: ArrayBuffer) => void;
+  onMessage?: (msg: WsServerMessage) => void;
+}
+
 export interface WebSocketHook {
   isConnected: boolean;
-  connect: () => void;
+  connect: (resumeToken?: string) => void;
   disconnect: () => void;
   sendText: (text: string) => void;
   sendProfile: (profile: WsClientMessage & { type: 'profile' }) => void;
   sendAudio: (pcmChunk: ArrayBuffer) => void;
-  messages: WsServerMessage[];
-  lastIllustrationBase64: string | null;
-  lastIllustrationAlt: string | null;
   isThinking: boolean;
-  lastTranscription: string | null;
+  isAgentSpeaking: boolean;
 }
 
-export function useWebSocket(): WebSocketHook {
+export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
   const wsRef = useRef<WebSocket | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const [messages, setMessages] = useState<WsServerMessage[]>([]);
-  const [lastIllustrationBase64, setLastIllustrationBase64] = useState<string | null>(null);
-  const [lastIllustrationAlt, setLastIllustrationAlt] = useState<string | null>(null);
-  const [isThinking, setIsThinking] = useState(false);
-  const [lastTranscription, setLastTranscription] = useState<string | null>(null);
+  // Keep stable refs to callbacks so closure inside ws.onmessage never goes stale
+  const onAudioDataRef = useRef(options?.onAudioData);
+  const onMessageRef = useRef(options?.onMessage);
+  onAudioDataRef.current = options?.onAudioData;
+  onMessageRef.current = options?.onMessage;
 
-  const connect = useCallback(() => {
+  const [isConnected, setIsConnected] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
+  const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
+
+  const connect = useCallback((resumeToken?: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
     const userId = getUserId();
-    const ws = new WebSocket(`${WS_URL}?user_id=${userId}`);
+    let url = `${WS_URL}?user_id=${userId}`;
+    if (resumeToken) url += `&resume_token=${encodeURIComponent(resumeToken)}`;
+
+    const ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
 
     ws.onopen = () => {
@@ -43,6 +50,8 @@ export function useWebSocket(): WebSocketHook {
 
     ws.onclose = () => {
       setIsConnected(false);
+      setIsThinking(false);
+      setIsAgentSpeaking(false);
       wsRef.current = null;
     };
 
@@ -52,32 +61,33 @@ export function useWebSocket(): WebSocketHook {
 
     ws.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        // Binary = PCM audio (24kHz, 16-bit, mono)
-        // TODO: pipe to useAudioPlayback
+        // Binary = PCM audio (24kHz, 16-bit, mono) — pipe to audio playback
+        setIsAgentSpeaking(true);
+        onAudioDataRef.current?.(event.data);
         return;
       }
       try {
         const msg = JSON.parse(event.data as string) as WsServerMessage;
-        setMessages((prev) => [...prev.slice(-200), msg]); // cap at 200
 
+        // Update derived state
         switch (msg.type) {
           case 'thinking':
+          case 'tool_call':
             setIsThinking(true);
             break;
-          case 'turn_complete':
           case 'tool_result':
             setIsThinking(false);
             break;
-          case 'transcription':
-            if (!msg.partial) setLastTranscription(msg.text);
+          case 'turn_complete':
+            setIsThinking(false);
+            setIsAgentSpeaking(false);
             break;
-          case 'illustration':
-            setLastIllustrationBase64(msg.data);
-            setLastIllustrationAlt(msg.alt);
-            break;
-          default:
+          case 'interrupted':
+            setIsAgentSpeaking(false);
             break;
         }
+
+        onMessageRef.current?.(msg);
       } catch {
         // ignore non-JSON messages
       }
@@ -90,6 +100,8 @@ export function useWebSocket(): WebSocketHook {
     wsRef.current?.close();
     wsRef.current = null;
     setIsConnected(false);
+    setIsThinking(false);
+    setIsAgentSpeaking(false);
   }, []);
 
   const sendText = useCallback((text: string) => {
@@ -118,10 +130,7 @@ export function useWebSocket(): WebSocketHook {
     sendText,
     sendProfile,
     sendAudio,
-    messages,
-    lastIllustrationBase64,
-    lastIllustrationAlt,
     isThinking,
-    lastTranscription,
+    isAgentSpeaking,
   };
 }

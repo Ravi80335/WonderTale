@@ -143,6 +143,20 @@ export interface WsErrorMessage {
   type: 'error';
   message: string;
 }
+export interface QuizQuestion {
+  question: string;
+  options: string[];   // exactly 3 options
+  answer_idx: number;
+  hint: string;
+}
+export interface WsStoryChoicesMessage {
+  type: 'story_choices';
+  choices: StoryChoiceOption[];
+}
+export interface WsQuizDataMessage {
+  type: 'quiz_data';
+  questions: QuizQuestion[];
+}
 
 export type WsServerMessage =
   | WsThinkingMessage
@@ -154,7 +168,9 @@ export type WsServerMessage =
   | WsSessionResumptionMessage
   | WsIllustrationMessage
   | WsAccessibilityTextMessage
-  | WsErrorMessage;
+  | WsErrorMessage
+  | WsStoryChoicesMessage
+  | WsQuizDataMessage;
 
 // Outgoing client messages
 export interface WsTextMessage  { type: 'text'; text: string }

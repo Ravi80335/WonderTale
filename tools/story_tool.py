@@ -1,5 +1,5 @@
 """
-WonderTale — Story Generation Tool (Phase 2 + Phase 3)
+WonderTale — Story Generation Tool (Phase 2 + Phase 3 + Phase 4)
 
 A Python function that runs the Story Architect as a sub-agent.
 Registered as a FunctionTool on the Orchestrator so the LLM can call it.
@@ -9,6 +9,10 @@ Phase 3 additions:
 - Launches a background asyncio task per segment to generate an illustration
   and push it to the client via the per-session media queue.
 - Also pushes accessibility_text messages for each segment immediately.
+
+Phase 4 additions:
+- Launches choices_tool background task → pushes story_choices to client
+- Launches quiz_tool background task → pushes quiz_data to client
 """
 
 import asyncio
@@ -21,6 +25,8 @@ from agents.story import story_agent
 from sessions.context import current_session_id
 from sessions.media_queue import push
 from tools.illustration_tool import generate_and_queue_illustration
+from tools.choices_tool import generate_story_choices
+from tools.quiz_tool import generate_quiz
 
 
 def _split_segments(story_text: str) -> list[str]:
@@ -138,6 +144,28 @@ async def generate_story(
                     total_segments=total,
                 )
             )
+
+        # Phase 4: Story choices — 2 narrative branches for the child to pick
+        asyncio.create_task(
+            generate_story_choices(
+                story_text=response_text,
+                topic=topic,
+                child_name=child_name,
+                child_age=child_age,
+                session_id=media_session_id,
+            )
+        )
+
+        # Phase 4: Quiz — 2-3 questions for the Discover panel
+        asyncio.create_task(
+            generate_quiz(
+                story_text=response_text,
+                research_facts=research_facts,
+                child_name=child_name,
+                child_age=child_age,
+                session_id=media_session_id,
+            )
+        )
     else:
         if not media_session_id:
             print("[Story] ⚠️  No session_id in context — skipping media tasks")

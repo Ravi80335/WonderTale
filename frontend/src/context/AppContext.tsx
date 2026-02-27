@@ -6,7 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
-import type { AppScreen, ChildProfile, RecentStory, StoryBookSubState } from '../types';
+import type { AppScreen, ChildProfile, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion } from '../types';
 import {
   loadProfile,
   saveProfile,
@@ -45,6 +45,18 @@ interface AppContextValue {
   setCurrentIllustrationUrl: (url: string | null) => void;
   storyBookState: StoryBookSubState;
   setStoryBookState: (state: StoryBookSubState) => void;
+  // Latest research fact received from backend (for DiscoverPanel)
+  currentResearchFact: string | null;
+  setCurrentResearchFact: (fact: string | null) => void;
+  // All story segments accumulated from accessibility_text messages
+  storySegments: string[];
+  setStorySegments: (segments: string[] | ((prev: string[]) => string[])) => void;
+  // AI-generated story continuation choices (story_choices message)
+  storyChoices: StoryChoiceOption[] | null;
+  setStoryChoices: (choices: StoryChoiceOption[] | null) => void;
+  // Quiz questions for Discover panel (quiz_data message)
+  quizQuestions: QuizQuestion[] | null;
+  setQuizQuestions: (questions: QuizQuestion[] | null) => void;
 
   // Recent Stories (library)
   recentStories: RecentStory[];
@@ -68,6 +80,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currentStoryTopic, setCurrentStoryTopic] = useState('');
   const [currentIllustrationUrl, setCurrentIllustrationUrl] = useState<string | null>(null);
   const [storyBookState, setStoryBookState] = useState<StoryBookSubState>('NARRATING');
+  const [currentResearchFact, setCurrentResearchFact] = useState<string | null>(null);
+  const [storySegments, setStorySegments] = useState<string[]>([]);
+  const [storyChoices, setStoryChoices] = useState<StoryChoiceOption[] | null>(null);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[] | null>(null);
   const [recentStories, setRecentStories] = useState<RecentStory[]>(loadStories());
   const [triggerCurtain, setTriggerCurtain] = useState(false);
 
@@ -124,6 +140,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentIllustrationUrl,
         storyBookState,
         setStoryBookState,
+        currentResearchFact,
+        setCurrentResearchFact,
+        storySegments,
+        setStorySegments,
+        storyChoices,
+        setStoryChoices,
+        quizQuestions,
+        setQuizQuestions,
         recentStories,
         addStory,
       }}

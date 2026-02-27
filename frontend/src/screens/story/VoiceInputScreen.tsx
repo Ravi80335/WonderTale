@@ -1,13 +1,31 @@
 // screens/story/VoiceInputScreen.tsx — Spec §5.1: Screen 3
 // State machine: IDLE → LISTENING → PROCESSING → CONFIRMING → LAUNCHING
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import AudioWaveform from '../../components/AudioWaveform';
-import { useAudioCapture } from '../../hooks/useAudioCapture';
 import { useApp } from '../../context/AppContext';
 import type { VoiceInputState, CompanionState } from '../../types';
+
+// Minimal interface for cross-browser SpeechRecognition (not in TS dom lib by default)
+interface ISpeechRecognition extends EventTarget {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  onend: (() => void) | null;
+}
+interface SpeechRecognitionEvent extends Event {
+  results: SpeechRecognitionResultList;
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SpeechRecognitionCtor: (new () => ISpeechRecognition) | undefined =
+  (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 
 // Shared with StoryTransitionScreen — companion lands here before handoff
 export const TRANSITION_COMPANION_TOP_PCT = 0.28;
@@ -71,10 +89,38 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const [voiceState, setVoiceState] = useState<VoiceInputState>(
     currentStoryTopic ? 'CONFIRMING' : 'IDLE'
   );
-  const [topic, setTopic]                     = useState(currentStoryTopic || '');
-  const [amplitudes, setAmplitudes]            = useState<number[]>([]);
-  const { isCapturing, startCapture, stopCapture } = useAudioCapture();
-  void isCapturing;
+  const [topic, setTopic]       = useState(currentStoryTopic || '');
+  const [amplitudes, setAmplitudes] = useState<number[]>([]);
+
+  // Refs for cleanup
+  const recognitionRef = useRef<ISpeechRecognition | null>(null);
+  const waveformTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Simulated waveform: random bars that pulse while LISTENING
+  const startWaveform = useCallback(() => {
+    waveformTimerRef.current = setInterval(() => {
+      setAmplitudes(Array.from({ length: 15 }, () => 0.15 + Math.random() * 0.75));
+    }, 90);
+  }, []);
+
+  const stopWaveform = useCallback(() => {
+    if (waveformTimerRef.current) {
+      clearInterval(waveformTimerRef.current);
+      waveformTimerRef.current = null;
+    }
+    setAmplitudes([]);
+  }, []);
+
+  const finishListening = useCallback((recognized: string) => {
+    stopWaveform();
+    if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+    setVoiceState('PROCESSING');
+    setTimeout(() => {
+      setTopic(recognized || 'a magical adventure');
+      setVoiceState('CONFIRMING');
+    }, 1200);
+  }, [stopWaveform]);
 
   // Idle timeout → SUGGESTIONS
   useEffect(() => {
@@ -83,34 +129,59 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     return () => clearTimeout(t);
   }, [voiceState]);
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      stopWaveform();
+      if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+    };
+  }, [stopWaveform]);
+
   const startListening = useCallback(async () => {
     setVoiceState('LISTENING');
-    try {
-      await startCapture((chunk) => {
-        const int16 = new Int16Array(chunk);
-        const bars = Array.from({ length: 15 }, (_, i) => {
-          const start = Math.floor((i / 15) * int16.length);
-          const end = Math.floor(((i + 1) / 15) * int16.length);
-          let sum = 0;
-          for (let j = start; j < end; j++) sum += Math.abs(int16[j]);
-          return Math.min(1, (sum / (end - start)) / 8000);
-        });
-        setAmplitudes(bars);
-      });
-      // Simulate 3s listening then processing
-      setTimeout(() => {
-        stopCapture();
-        setAmplitudes([]);
-        setVoiceState('PROCESSING');
-        setTimeout(() => {
-          setTopic(topic || 'a magical adventure');
-          setVoiceState('CONFIRMING');
-        }, 1500);
-      }, 3000);
-    } catch {
-      setVoiceState('IDLE');
+    startWaveform();
+
+    if (SpeechRecognitionCtor) {
+      // ── Web Speech API path ────────────────────────────────────────────────
+      const recognition = new SpeechRecognitionCtor();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      recognition.onresult = (event: SpeechRecognitionEvent) => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim() ?? '';
+        finishListening(transcript);
+      };
+      recognition.onerror = () => {
+        finishListening(topic || 'a magical adventure');
+      };
+      recognition.onend = () => {
+        // If no result/error fired yet (e.g. silence timeout), treat as fallback
+        if (voiceState === 'LISTENING') {
+          finishListening(topic || 'a magical adventure');
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        finishListening(topic || 'a magical adventure');
+      }
+    } else {
+      // ── Fallback: 4s timer ─────────────────────────────────────────────────
+      fallbackTimerRef.current = setTimeout(() => {
+        finishListening(topic || 'a magical adventure');
+      }, 4000);
     }
-  }, [startCapture, stopCapture, topic]);
+
+    // Safety cap: regardless of speech API, resolve after 12s
+    fallbackTimerRef.current = setTimeout(() => {
+      recognitionRef.current?.abort();
+      finishListening(topic || 'a magical adventure');
+    }, 12000);
+  }, [startWaveform, finishListening, topic, voiceState]);
 
   const handleLaunch = () => {
     setVoiceState("LAUNCHING");
