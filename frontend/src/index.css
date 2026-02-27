@@ -317,6 +317,17 @@ html.dyslexia-mode .story-text {
   100% { transform: scale(4); opacity: 0; }
 }
 
+@keyframes wt-star-pulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(255,209,102,0.6), 0 0 40px rgba(255,209,102,0.3); transform: scale(1); }
+  50%       { box-shadow: 0 0 40px rgba(255,209,102,1), 0 0 80px rgba(255,209,102,0.5); transform: scale(1.18); }
+}
+
+@keyframes wt-orbit {
+  from { transform: rotate(0deg) translateX(0) rotate(0deg); }
+  to   { transform: rotate(360deg) translateX(0) rotate(-360deg); }
+}
+
+
 /* Motion accessibility */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

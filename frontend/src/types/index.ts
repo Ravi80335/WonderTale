@@ -204,14 +204,20 @@ export interface ResearchResult {
 // ─────────────────────────────────
 
 export type CompanionState =
-  | 'idle_home'
-  | 'listening_eager'
-  | 'listening_active'
-  | 'thinking'
-  | 'excited'
-  | 'casting_spell'
-  | 'confused'
-  | 'sleepy'
-  | 'story_scared'
-  | 'story_happy'
-  | 'story_wonder';
+  | "idle_home"
+  | "listening_eager"
+  | "listening_active"
+  | "listening_delighted"
+  | "thinking"
+  | "excited"
+  | "casting_spell"
+  | "confused"
+  | "sleepy"
+  | "story_idle"
+  | "story_scared"
+  | "story_happy"
+  | "story_wonder"
+  | "story_curious"
+  | "story_laughing"
+  | "story_sleepy";
+
