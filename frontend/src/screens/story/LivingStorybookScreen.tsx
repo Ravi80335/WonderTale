@@ -12,39 +12,9 @@ import StoryCrystal from "../../components/story/StoryCrystal";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
 import InterruptionOverlay from "../../components/story/InterruptionOverlay";
 import ResearchOverlay from "../../components/story/ResearchOverlay";
+import StoryActionButton from "../../components/story/StoryActionButton";
 import { useApp } from "../../context/AppContext";
 import type { WordEmotion, AmbientScene } from "../../types";
-
-// ── Magic Wand sparkle orbit ─────────────────────────────────────────────────
-
-function WandSparkles({ active }: { active: boolean }) {
-  if (!active) return null;
-  return (
-    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-      {[0, 1, 2, 3].map((i) => (
-        <motion.div
-          key={i}
-          animate={{ rotate: 360 }}
-          transition={{ duration: 2 + i * 0.3, repeat: Infinity, ease: "linear", delay: i * 0.5 }}
-          style={{ position: "absolute", inset: -8, display: "flex", alignItems: "flex-start", justifyContent: "center" }}
-        >
-          <motion.div
-            animate={{ opacity: [0.6, 1, 0.6], scale: [0.8, 1.2, 0.8] }}
-            transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.4 }}
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              background: "var(--wt-accent-gold)",
-              boxShadow: "0 0 8px rgba(255,209,102,0.9)",
-              marginTop: -3,
-            }}
-          />
-        </motion.div>
-      ))}
-    </div>
-  );
-}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -146,13 +116,6 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
       if (wordTimerRef.current) clearTimeout(wordTimerRef.current);
     };
   }, [isPaused, streamNextWord]);
-
-  // (Crystal loading handled by real scene_change events, not a timer)
-
-  const handlePause = () => {
-    setIsPaused((p) => !p);
-    setStoryBookState(isPaused ? "NARRATING" : "PAUSED");
-  };
 
   const handleWand = () => {
     setWandInvitation(false);
@@ -264,11 +227,11 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
           {displayedWords.map((w, i) => (
             <StreamingWord key={i} text={w.text} emotion={w.emotion} index={i} />
           ))}
-          <MagicCursor visible={!isPaused && !showInterruption} />
+          <MagicCursor visible={!isPaused && !showInterruption && !showChoice} />
         </div>
       </div>
 
-      {/* z-30: Controls */}
+      {/* z-30: Controls — Discover | Wand */}
       <div
         style={{
           position: "fixed",
@@ -277,123 +240,87 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
           right: 0,
           zIndex: "var(--wt-z-controls)" as unknown as number,
           display: "flex",
+          alignItems: "center",
           justifyContent: "space-between",
           padding: "0 20px",
           pointerEvents: "none",
         }}
       >
-        {/* Pause button */}
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          onClick={handlePause}
-          aria-label={isPaused ? "Resume story" : "Pause story"}
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: "50%",
-            background: "rgba(26,31,58,0.9)",
-            border: "1px solid rgba(255,248,240,0.12)",
-            backdropFilter: "blur(8px)",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            pointerEvents: "all",
-            boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
+        {/* ── Left: Discover ── */}
+        <StoryActionButton
+          icon={
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="#F4B8C8">
+              <path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z" />
+            </svg>
+          }
+          background="#6B1E3A"
+          glowRgb="200,50,90"
+          sparkleColor="#E8607A"
+          onClick={() => {
+            setShowResearch(true);
+            setIsPaused(true);
           }}
-        >
-          {isPaused ? (
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--wt-text-primary)">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          ) : (
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--wt-text-primary)">
-              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-            </svg>
-          )}
-        </motion.button>
+          ariaLabel="Discover — fun fact about the story"
+          invitation={wandInvitation}
+          idleDuration={2.6}
+          activeDuration={1.2}
+          enterDelay={1.2}
+        />
 
-        {/* Magic Wand */}
-        <div style={{ position: "relative", pointerEvents: "all" }}>
-          <WandSparkles active={wandInvitation} />
-          <motion.button
-            animate={{
-              boxShadow: wandInvitation
-                ? ["0 0 40px rgba(255,209,102,0.7)", "0 0 70px rgba(255,209,102,1)", "0 0 40px rgba(255,209,102,0.7)"]
-                : ["var(--wt-glow-gold)", "var(--wt-glow-gold-active)", "var(--wt-glow-gold)"],
-              scale: wandInvitation ? [1, 1.08, 1] : [1, 1.04, 1],
-            }}
-            transition={{ duration: wandInvitation ? 1.2 : 2, repeat: Infinity }}
-            whileTap={{ scale: 0.92 }}
-            onClick={handleWand}
-            aria-label="Magic wand — interact with story"
-            style={{
-              width: 80,
-              height: 80,
-              borderRadius: "50%",
-              background: "var(--wt-accent-gold)",
-              border: "none",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
+        {/* ── Story Complete button — appears after streaming finishes ── */}
+        <AnimatePresence>
+          {showEndButton && (
+            <motion.div
+              key="end-btn"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ type: "spring", stiffness: 200, damping: 24 }}
+              style={{ pointerEvents: "auto" }}
+            >
+              <motion.button
+                onClick={onStoryEnd}
+                whileHover={{ opacity: 0.85 }}
+                whileTap={{ scale: 0.95, opacity: 1 }}
+                style={{
+                  padding: "8px 22px",
+                  borderRadius: "var(--wt-radius-full)",
+                  background: "rgba(255,248,240,0.07)",
+                  border: "1px solid rgba(255,248,240,0.18)",
+                  backdropFilter: "blur(8px)",
+                  cursor: "pointer",
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: "rgba(255,248,240,0.7)",
+                  whiteSpace: "nowrap",
+                  letterSpacing: "0.04em",
+                }}
+              >
+                Story Complete ✦
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── Right: Magic Wand ── */}
+        <StoryActionButton
+          icon={
             <svg width="34" height="34" viewBox="0 0 24 24" fill="#1A1A2E">
               <path d="M7.5 5.6L5 7l1.4-2.5L5 2l2.5 1.4L10 2 8.6 4.5 10 7 7.5 5.6zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14l-2.5 1.4zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5L22 2zm-7.63 5.29c-.39-.39-1.02-.39-1.41 0L1.29 18.96c-.39.39-.39 1.02 0 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05c.39-.39.39-1.02 0-1.41l-2.33-2.35zm-1.03 5.49l-2.12-2.12 2.44-2.44 2.12 2.12-2.44 2.44z" />
             </svg>
-          </motion.button>
-        </div>
+          }
+          background="var(--wt-accent-gold)"
+          glowRgb="255,209,102"
+          sparkleColor="#FFD166"
+          onClick={handleWand}
+          ariaLabel="Magic wand — interact with story"
+          invitation={false}
+          idleDuration={3}
+        />
       </div>
 
-      {/* ── Story Complete button — appears after streaming finishes ── */}
-      <AnimatePresence>
-        {showEndButton && (
-          <motion.div
-            key="end-btn"
-            initial={{ opacity: 0, y: 24, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12 }}
-            transition={{ type: "spring", stiffness: 220, damping: 22 }}
-            style={{
-              position: "fixed",
-              bottom: "calc(100px + env(safe-area-inset-bottom))",
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: 35,
-            }}
-          >
-            <motion.button
-              onClick={onStoryEnd}
-              whileTap={{ scale: 0.93 }}
-              animate={{
-                boxShadow: ["0 0 18px rgba(255,209,102,0.45)", "0 0 36px rgba(255,209,102,0.75)", "0 0 18px rgba(255,209,102,0.45)"],
-              }}
-              transition={{ duration: 2.2, repeat: Infinity }}
-              style={{
-                padding: "12px 32px",
-                borderRadius: "var(--wt-radius-full)",
-                background: "var(--wt-accent-gold)",
-                border: "none",
-                cursor: "pointer",
-                fontFamily: "var(--wt-font-display)",
-                fontSize: 16,
-                fontWeight: 700,
-                color: "var(--wt-text-on-accent)",
-                whiteSpace: "nowrap",
-                letterSpacing: "0.02em",
-              }}
-            >
-              Story Complete ✦
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* z-40: Interruption Overlay */}
-      <AnimatePresence>{showInterruption && <InterruptionOverlay onDismiss={handleDismissInterruption} />}</AnimatePresence>
-
-      {/* z-50: Choice Overlay */}
+      {/* z-50: Choice Overlay — shown when AI generates a mid-story branch point */}
       <AnimatePresence>
         {showChoice && (
           <ChoiceOverlay
@@ -410,7 +337,24 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
         )}
       </AnimatePresence>
 
-      {/* z-50: Research Overlay */}
+      {/* z-40: Interruption Overlay — triggered by wand tap, includes choice cards */}
+      <AnimatePresence>
+        {showInterruption && (
+          <InterruptionOverlay
+            onDismiss={handleDismissInterruption}
+            choices={[
+              { label: "Enter the cave", description: "A brave choice into darkness" },
+              { label: "Climb the tree", description: "See the forest from above" },
+            ]}
+            onSelectChoice={() => {
+              setIsPaused(false);
+              setStoryBookState("NARRATING");
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* z-50: Discover Overlay (fun facts) */}
       <AnimatePresence>
         {showResearch && (
           <ResearchOverlay
@@ -426,53 +370,6 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
 
       {/* Crystalline loading state */}
       <AnimatePresence>{imageLoading && <StoryCrystal />}</AnimatePresence>
-
-      {/* Dev overlay */}
-      <div
-        style={{
-          position: "fixed",
-          top: "calc(16px + env(safe-area-inset-top))",
-          left: 16,
-          zIndex: "var(--wt-z-system)" as unknown as number,
-          display: "flex",
-          flexDirection: "column",
-          gap: 5,
-        }}
-      >
-        {[
-          {
-            label: "Choice",
-            action: () => {
-              setShowChoice(true);
-              setIsPaused(true);
-            },
-          },
-          {
-            label: "Research",
-            action: () => {
-              setShowResearch(true);
-              setIsPaused(true);
-            },
-          },
-          { label: "End", action: onStoryEnd },
-        ].map(({ label, action }) => (
-          <button
-            key={label}
-            onClick={action}
-            style={{
-              fontSize: 9,
-              padding: "3px 7px",
-              background: "rgba(26,31,58,0.8)",
-              color: "var(--wt-text-muted)",
-              border: "1px solid rgba(255,248,240,0.08)",
-              borderRadius: 5,
-              cursor: "pointer",
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
