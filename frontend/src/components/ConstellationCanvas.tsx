@@ -150,65 +150,103 @@ function drawLabel(
   ctx.restore();
 }
 
-// ── Layout — profile at true canvas center, stories spiral outward ──────────────
+// ── Layout — star-of-stars hierarchy ─────────────────────────────────────────
+//
+//  Ring 0:  Profile hexagon (center)
+//  Ring 1:  5 story-stars in a pentagon around profile (R1 = 140px)
+//  Ring 2:  Extra stories fill ring-1[0] COMPLETELY (5 children) first,
+//           then ring-1[1], then ring-1[2], etc. — sequential, not round-robin
+//
+//  Each ring-1 star holds MAX_CHILDREN=5, so a full galaxy = 1+5+25 = 31
+
 export interface StarNode {
   id: string;
   label: string;
-  x: number; y: number; // world coords (relative to canvas)
+  x: number; y: number;
   r: number;
   colour: string;
   isProfile: boolean;
   story: RecentStory | null;
+  parentId: string | null;
 }
 
-const GOLDEN_ANGLE = 2.39996;
-const MIN_STORY_RADIUS = 130; // px minimum from center
+const R1 = 150;         // profile → ring-1 radius
+const R_OUTER = 270;    // outer circle radius (ring-2 children all sit here)
+const MAX_CHILDREN = 3; // 3 children per ring-1 star
+
+// Angular step per child: 360° / (5 parents × 3 children) = 24° = 2π/15
+const CHILD_STEP = (2 * Math.PI) / (5 * MAX_CHILDREN); // ≈ 0.4189 rad
 
 function buildNodes(
   profile: ChildProfile,
   stories: RecentStory[],
   W: number, H: number,
 ): StarNode[] {
-  // Profile star = true canvas center
   const cx = W * 0.5;
   const cy = H * 0.42;
 
-  const profileNode: StarNode = {
-    id: 'profile', label: profile.name || 'You',
-    x: cx, y: cy,
-    r: 18, colour: '#FFD166',
-    isProfile: true, story: null,
-  };
+  const nodes: StarNode[] = [];
 
-  const storyNodes: StarNode[] = stories.map((story, i) => {
-    const angle = i * GOLDEN_ANGLE;
-    // Minimum radius = 130px; grows with sqrt(i+1)
-    const radius = MIN_STORY_RADIUS + 58 * Math.sqrt(i + 1);
-    // Stable per-title jitter
-    const jx = ((story.title.charCodeAt(0) ?? 65) * 13) % 40 - 20;
-    const jy = ((story.title.charCodeAt(1) ?? 65) * 17) % 40 - 20;
-    return {
-      id: story.id, label: story.title,
-      x: cx + Math.cos(angle) * radius + jx,
-      y: cy + Math.sin(angle) * radius + jy,
-      r: 22 + (i % 3) * 5,   // 22, 27, or 32 — bigger & visible
-      colour: starColour(story.id),
-      isProfile: false, story,
-    };
+  // ── Profile center ──
+  nodes.push({
+    id: 'profile', label: profile.name || 'You',
+    x: cx, y: cy, r: 18, colour: '#FFD166',
+    isProfile: true, story: null, parentId: null,
   });
 
-  return [profileNode, ...storyNodes];
+  const ring1: StarNode[] = [];
+
+  stories.forEach((story, i) => {
+    if (i < 5) {
+      // ── Ring 1: pentagon, start from top (−90°), 72° apart ──
+      const angle = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const node: StarNode = {
+        id: story.id, label: story.title,
+        x: cx + Math.cos(angle) * R1,
+        y: cy + Math.sin(angle) * R1,
+        r: 24, colour: starColour(story.id),
+        isProfile: false, story, parentId: 'profile',
+      };
+      nodes.push(node);
+      ring1.push(node);
+    } else {
+      // ── Ring 2: all children on outer circle ──
+      // storyIdx=0..14, parentIdx=0..4, childIdx=0..2
+      const storyIdx  = i - 5;
+      const parentIdx = Math.floor(storyIdx / MAX_CHILDREN);
+      const childIdx  = storyIdx % MAX_CHILDREN;
+
+      if (parentIdx >= ring1.length) return; // no parent yet (ring-1 still building)
+
+      const parent = ring1[parentIdx];
+      // Center of this parent's child-group = parent's angle from center
+      const parentAngle = Math.atan2(parent.y - cy, parent.x - cx);
+
+      // Child angle: spread evenly around parentAngle
+      // childIdx 0 → −1 step, 1 → 0 step, 2 → +1 step
+      const childAngle = parentAngle + (childIdx - 1) * CHILD_STEP;
+
+      nodes.push({
+        id: story.id, label: story.title,
+        x: cx + Math.cos(childAngle) * R_OUTER,
+        y: cy + Math.sin(childAngle) * R_OUTER,
+        r: 18, colour: starColour(story.id),
+        isProfile: false, story, parentId: parent.id,
+      });
+    }
+  });
+
+  return nodes;
 }
 
-// ── Edge set ────────────────────────────────────────────────────────────────────
+// ── Edge set — parent → child only (no crossing) ─────────────────────────────
 function buildEdges(nodes: StarNode[]) {
   const edges: Array<{ from: StarNode; to: StarNode }> = [];
-  if (nodes.length < 2) return edges;
-  // Profile → first story
-  edges.push({ from: nodes[0], to: nodes[1] });
-  // Each consecutive story pair (no distance cap — always connect)
-  for (let i = 1; i < nodes.length - 1; i++) {
-    edges.push({ from: nodes[i], to: nodes[i + 1] });
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  for (const node of nodes) {
+    if (node.parentId === null) continue;
+    const parent = byId.get(node.parentId);
+    if (parent) edges.push({ from: parent, to: node });
   }
   return edges;
 }
@@ -228,11 +266,13 @@ export interface ConstellationCanvasProps {
   stories: RecentStory[];
   mode: 'library' | 'completion';
   newStory?: RecentStory;
+  highlightId?: string;
   onStarSelect?: (story: RecentStory | null) => void;
+  onProfileTap?: () => void;   // fires when user taps the center profile hexagon
 }
 
 export default function ConstellationCanvas({
-  profile, stories, mode, newStory, onStarSelect,
+  profile, stories, mode, newStory, highlightId, onStarSelect, onProfileTap,
 }: ConstellationCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -257,10 +297,16 @@ export default function ConstellationCanvas({
   const W = dims.w || 390;
   const H = dims.h || 844;
 
-  // All nodes — use screen dimensions so layout fits by default
-  const allNodes = useMemo(() =>
-    buildNodes(profile, stories, W, H),
-    [profile, stories, W, H]);
+  // All nodes — in completion mode ensure newStory is LAST so it gets the
+  // correct outer ring position (recentStories is newest-first, so without
+  // this fix newStory lands at ring-1 slot 0 instead of the next outer slot).
+  const allNodes = useMemo(() => {
+    if (mode === 'completion' && newStory) {
+      const others = stories.filter(s => s.id !== newStory.id);
+      return buildNodes(profile, [...others, newStory], W, H);
+    }
+    return buildNodes(profile, stories, W, H);
+  }, [profile, stories, mode, newStory, W, H]);
 
   const existingNodes = useMemo(() =>
     newStory
@@ -272,10 +318,10 @@ export default function ConstellationCanvas({
     newStory ? allNodes.find(n => n.id === newStory.id) ?? null : null,
     [allNodes, newStory]);
 
+  // prevNode is the parent of newNode (via parentId), not the array predecessor
   const prevNode = useMemo(() => {
-    if (!newNode || allNodes.length < 2) return null;
-    const idx = allNodes.indexOf(newNode);
-    return idx > 0 ? allNodes[idx - 1] : allNodes[0];
+    if (!newNode) return null;
+    return allNodes.find(n => n.id === newNode.parentId) ?? allNodes[0];
   }, [allNodes, newNode]);
 
   const edges = useMemo(() =>
@@ -283,6 +329,15 @@ export default function ConstellationCanvas({
     [mode, existingNodes, allNodes]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // In completion mode: pan so the new star appears in the top third of screen
+  useEffect(() => {
+    if (mode !== 'completion' || !newNode || dims.w === 0) return;
+    panOffset.current = {
+      x: dims.w * 0.5  - newNode.x,
+      y: dims.h * 0.25 - newNode.y,
+    };
+  }, [mode, newNode, dims]);
 
   // ── Render loop ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -353,8 +408,8 @@ export default function ConstellationCanvas({
           drawLabel(ctx, node.label, nx, ny + node.r * 1.9, alpha);
         } else {
           drawStarPolygon(ctx, nx, ny, node.r, node.colour, alpha * twinkle, glow);
-          // Selected ring
-          if (selectedId === node.id) {
+          // Selected / highlighted ring
+          if (selectedId === node.id || highlightId === node.id) {
             ctx.save();
             ctx.globalAlpha = 0.6;
             ctx.strokeStyle = node.colour;
@@ -376,7 +431,7 @@ export default function ConstellationCanvas({
         const starStart = 1800; // after line finishes
         const starProg = Math.min(1, Math.max(0, (elapsed - starStart) / 700));
         if (starProg > 0) {
-          const scale = 0.2 + 0.8 * (1 - Math.pow(1 - starProg, 3)); // ease-out cubic
+          const scale = 0.2 + 0.8 * (1 - Math.pow(1 - starProg, 3));
           const glow = 20 + 30 * scale;
           const nx = newNode.x + ox;
           const ny = newNode.y + oy;
@@ -385,6 +440,20 @@ export default function ConstellationCanvas({
           ctx.scale(scale, scale);
           ctx.translate(-nx, -ny);
           drawStarPolygon(ctx, nx, ny, newNode.r * 1.4, newNode.colour, starProg, glow);
+          // Draw highlight ring on new star once it's fully born
+          if (starProg > 0.9) {
+            ctx.save();
+            ctx.globalAlpha = 0.6 * (starProg - 0.9) / 0.1;
+            ctx.strokeStyle = newNode.colour;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([]);
+            ctx.shadowColor = newNode.colour;
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.arc(nx, ny, newNode.r * 1.4 * 2 + 4 * Math.sin(t * 0.004), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
           ctx.restore();
           if (starProg > 0.95) {
             drawLabel(ctx, newNode.label, nx, ny + newNode.r * 1.4 + 6, starProg);
@@ -397,7 +466,7 @@ export default function ConstellationCanvas({
 
     rafRef.current = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [dims, mode, allNodes, existingNodes, edges, newNode, prevNode, selectedId]);
+  }, [dims, mode, allNodes, existingNodes, edges, newNode, prevNode, selectedId, highlightId]);
 
   // ── Pointer events ───────────────────────────────────────────────────────────
   const pointerDown = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
@@ -437,12 +506,17 @@ export default function ConstellationCanvas({
       const cx = e.clientX - rect.left - panOffset.current.x;
       const cy = e.clientY - rect.top - panOffset.current.y;
       const hit = hitTest(allNodes, cx, cy);
-      const nextId = hit && !hit.isProfile ? (selectedId === hit.id ? null : hit.id) : null;
-      setSelectedId(nextId);
-      onStarSelect?.(nextId ? (hit?.story ?? null) : null);
+      if (hit?.isProfile) {
+        // Profile hexagon tapped → parent controls
+        onProfileTap?.();
+      } else {
+        const nextId = hit ? (selectedId === hit.id ? null : hit.id) : null;
+        setSelectedId(nextId);
+        onStarSelect?.(nextId ? (hit?.story ?? null) : null);
+      }
     }
     pointerDown.current = null;
-  }, [allNodes, selectedId, onStarSelect]);
+  }, [allNodes, selectedId, onStarSelect, onProfileTap]);
 
   return (
     <div ref={containerRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>

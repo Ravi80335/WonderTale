@@ -74,9 +74,10 @@ export default function HomeScreen() {
     (e: React.MouseEvent, topic: string) => {
       e.stopPropagation();
       setCurrentStoryTopic(topic);
-      setMascotAnim("joy");
+      // setMascotAnim("joy");
+      setScreen("VOICE_INPUT");
     },
-    [setCurrentStoryTopic],
+    [setCurrentStoryTopic, setScreen],
   );
 
   const handleTextSubmit = () => {
@@ -131,18 +132,24 @@ export default function HomeScreen() {
             overflowX: "hidden",
             scrollbarWidth: "none",
             paddingBottom: "64px",
+            display: "flex",
+            flexDirection: "column",
+            minHeight: "100%",
           }}
         >
-          <HomeHeader greeting={greeting} onLibraryPress={() => setScreen("LIBRARY")} onParentPress={() => setScreen("PARENT_GATE")} />
+          <HomeHeader greeting={greeting} />
 
           <RecentStoriesRow stories={recentStories} />
+
+          {/* Flex spacer — pushes Ideas section to bottom of available space */}
+          <div style={{ flex: 1 }} />
 
           {/* ── COMPANION ZONE ──────────────────────────────────────────── */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.24, duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
-            style={{ padding: "0 0 28px" }}
+            style={{ padding: "0" }}
           >
             <div style={{ marginLeft: "16px" }}>
               <SectionLabel>Ideas from Spark</SectionLabel>
@@ -254,7 +261,13 @@ export default function HomeScreen() {
 
         {/* ── INPUT BAR — floats over content, no flex space reserved ──── */}
         <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10 }}>
-          <StoryInputBar value={textInput} onChange={setTextInput} onSubmit={handleTextSubmit} onMicTap={handleMicTap} />
+          <StoryInputBar
+            value={textInput}
+            onChange={setTextInput}
+            onSubmit={handleTextSubmit}
+            onMicTap={handleMicTap}
+            onLibraryPress={() => setScreen("LIBRARY")}
+          />
         </div>
       </div>
     </>

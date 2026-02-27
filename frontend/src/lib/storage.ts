@@ -55,8 +55,8 @@ export function markOnboarded(): void {
 
 export function saveStory(story: RecentStory): void {
   const stories = loadStories();
-  // Put newest first, cap at 20
-  const updated = [story, ...stories.filter((s) => s.id !== story.id)].slice(0, 20);
+  // Put newest first, cap at 50 (constellation layout supports 21 visible; rest stored for history)
+  const updated = [story, ...stories.filter((s) => s.id !== story.id)].slice(0, 50);
   localStorage.setItem(STORIES_KEY, JSON.stringify(updated));
 }
 

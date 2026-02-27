@@ -95,10 +95,12 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
   const [showChoice, setShowChoice] = useState(false);
   const [showInterruption, setShowInterruption] = useState(false);
   const [showResearch, setShowResearch] = useState(false);
+  const [storyDone, setStoryDone] = useState(false);
+  const [showEndButton, setShowEndButton] = useState(false);
   // imageLoading = false on entry: StoryTransitionScreen already served as the
   // loading moment. This stays false until a real mid-story scene_change fires.
   const [imageLoading, setImageLoading] = useState(false);
-  void setImageLoading; // wired to real scene_change events in production
+  void setImageLoading;
   const [wandInvitation, setWandInvitation] = useState(false);
 
   const wordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +120,8 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
   const streamNextWord = useCallback(() => {
     if (isPaused) return;
     if (wordIndexRef.current >= DEMO_WORDS.length) {
-      setTimeout(onStoryEnd, 3000);
+      // Story finished streaming — show end button after a short delay
+      setStoryDone(true);
       return;
     }
     const word = DEMO_WORDS[wordIndexRef.current];
@@ -126,7 +129,14 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
     wordIndexRef.current++;
     const isPunctuation = word.text.endsWith(".") || word.text.endsWith("!") || word.text.endsWith("?");
     wordTimerRef.current = setTimeout(streamNextWord, isPunctuation ? 600 : 180);
-  }, [isPaused, onStoryEnd]);
+  }, [isPaused]);
+
+  // Show the end button 1.8s after streaming finishes (lets last word animate in)
+  useEffect(() => {
+    if (!storyDone) return;
+    const t = setTimeout(() => setShowEndButton(true), 1800);
+    return () => clearTimeout(t);
+  }, [storyDone]);
 
   useEffect(() => {
     if (!isPaused) {
@@ -335,6 +345,50 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
           </motion.button>
         </div>
       </div>
+
+      {/* ── Story Complete button — appears after streaming finishes ── */}
+      <AnimatePresence>
+        {showEndButton && (
+          <motion.div
+            key="end-btn"
+            initial={{ opacity: 0, y: 24, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ type: "spring", stiffness: 220, damping: 22 }}
+            style={{
+              position: "fixed",
+              bottom: "calc(100px + env(safe-area-inset-bottom))",
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 35,
+            }}
+          >
+            <motion.button
+              onClick={onStoryEnd}
+              whileTap={{ scale: 0.93 }}
+              animate={{
+                boxShadow: ["0 0 18px rgba(255,209,102,0.45)", "0 0 36px rgba(255,209,102,0.75)", "0 0 18px rgba(255,209,102,0.45)"],
+              }}
+              transition={{ duration: 2.2, repeat: Infinity }}
+              style={{
+                padding: "12px 32px",
+                borderRadius: "var(--wt-radius-full)",
+                background: "var(--wt-accent-gold)",
+                border: "none",
+                cursor: "pointer",
+                fontFamily: "var(--wt-font-display)",
+                fontSize: 16,
+                fontWeight: 700,
+                color: "var(--wt-text-on-accent)",
+                whiteSpace: "nowrap",
+                letterSpacing: "0.02em",
+              }}
+            >
+              Story Complete ✦
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* z-40: Interruption Overlay */}
       <AnimatePresence>{showInterruption && <InterruptionOverlay onDismiss={handleDismissInterruption} />}</AnimatePresence>

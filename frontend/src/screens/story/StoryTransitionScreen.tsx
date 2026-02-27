@@ -126,7 +126,7 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
 
   const [illustrationVisible, setIllustrationVisible] = useState(false);
   const [showPanel,           setShowPanel]           = useState(false);
-  const [showCursor,          setShowCursor]          = useState(false);
+  const [showCursor, _setShowCursor] = useState(false);
   const [companionOut,        setCompanionOut]        = useState(false);
 
   useEffect(() => {

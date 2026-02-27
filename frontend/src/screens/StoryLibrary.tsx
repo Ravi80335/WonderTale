@@ -6,11 +6,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
 import StarField from "../components/StarField";
 import ConstellationCanvas from "../components/ConstellationCanvas";
+import ParentGate from "./ParentGate";
 import type { RecentStory } from "../types";
 
 export default function StoryLibrary() {
   const { recentStories, setScreen, setCurrentStoryTopic, profile } = useApp();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
+  const [showParentGate, setShowParentGate] = useState(false);
 
   const handleReplay = (story: RecentStory) => {
     setCurrentStoryTopic(story.title);
@@ -134,7 +136,13 @@ export default function StoryLibrary() {
 
       {/* ── Constellation Canvas — full interactive area ── */}
       <div style={{ flex: 1, position: "relative", zIndex: 2 }}>
-        <ConstellationCanvas profile={profile} stories={recentStories} mode="library" onStarSelect={(story) => setSelectedStory(story)} />
+        <ConstellationCanvas
+          profile={profile}
+          stories={recentStories}
+          mode="library"
+          onStarSelect={(story) => setSelectedStory(story)}
+          onProfileTap={() => setShowParentGate(true)}
+        />
       </div>
 
       {/* ── Story Detail Card ── */}
@@ -147,7 +155,7 @@ export default function StoryLibrary() {
             transition={{ type: "spring", bounce: 0.25, duration: 0.4 }}
             style={{
               position: "absolute",
-              bottom: 80,
+              bottom: 24,
               left: 16,
               right: 16,
               background: "rgba(26,31,58,0.95)",
@@ -399,12 +407,22 @@ export default function StoryLibrary() {
             boxShadow: "0 0 24px rgba(255,209,102,0.4), 0 4px 16px rgba(0,0,0,0.3)",
           }}
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
-          </svg>
           New Story ✦
         </motion.button>
       </motion.div>
+
+      {/* ── Parent Gate overlay — shown on profile hexagon tap ── */}
+      <AnimatePresence>
+        {showParentGate && (
+          <ParentGate
+            onPass={() => {
+              setShowParentGate(false);
+              setScreen("PARENT_DASHBOARD");
+            }}
+            onBack={() => setShowParentGate(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
