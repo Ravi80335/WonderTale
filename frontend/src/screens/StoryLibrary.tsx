@@ -17,6 +17,9 @@ export default function StoryLibrary() {
     setScreen("LIVING_STORYBOOK");
   };
 
+  const handleHome = () => setScreen("HOME");
+  const handleNewStory = () => setScreen("VOICE_INPUT");
+
   return (
     <div
       style={{
@@ -33,47 +36,100 @@ export default function StoryLibrary() {
     >
       {/* Starry sky background */}
       <div style={{ position: "absolute", inset: 0, zIndex: 0 }}>
-        <StarField count={60} />
+        <StarField count={40} />
       </div>
 
-      {/* Header */}
+      {/* ── Header ── */}
       <div
         style={{
           position: "absolute",
           top: 0,
           left: 0,
           right: 0,
-          padding: "calc(20px + env(safe-area-inset-top)) 24px 16px",
+          padding: "calc(18px + env(safe-area-inset-top)) 20px 20px",
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
           justifyContent: "space-between",
           zIndex: 10,
-          background: "linear-gradient(180deg, rgba(13,13,26,0.85) 0%, transparent 100%)",
+          background: "linear-gradient(180deg, rgba(10,10,20,0.92) 0%, rgba(10,10,20,0.6) 70%, transparent 100%)",
         }}
       >
-        <h1
+        {/* Title block */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h1
+              style={{
+                fontFamily: "var(--wt-font-display)",
+                fontSize: 26,
+                fontWeight: 800,
+                color: "var(--wt-text-primary)",
+                letterSpacing: "-0.3px",
+                lineHeight: 1,
+                margin: 0,
+              }}
+            >
+              My Stories
+            </h1>
+            {/* <span
+              style={{
+                fontSize: 18,
+                filter: "drop-shadow(0 0 8px rgba(255,209,102,0.8))",
+              }}
+            >
+              ✦
+            </span> */}
+          </div>
+          <p
+            style={{
+              fontFamily: "var(--wt-font-primary)",
+              fontSize: 13,
+              color: "var(--wt-text-muted)",
+              margin: 0,
+              letterSpacing: "0.02em",
+            }}
+          >
+            {profile.name ? `${profile.name}'s constellation` : "Your story constellation"}
+          </p>
+        </div>
+
+        {/* Star count badge */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.4, type: "spring", stiffness: 260, damping: 20 }}
           style={{
-            fontFamily: "var(--wt-font-display)",
-            fontSize: 24,
-            fontWeight: 700,
-            color: "var(--wt-text-primary)",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            background: "rgba(45,53,97,0.75)",
+            backdropFilter: "blur(8px)",
+            border: "1px solid rgba(255,248,240,0.12)",
+            padding: "6px 14px",
+            borderRadius: 30,
+            marginTop: 2,
           }}
         >
-          My Stories ✦
-        </h1>
-        <span
-          style={{
-            fontFamily: "var(--wt-font-primary)",
-            fontSize: 13,
-            color: "var(--wt-text-muted)",
-            background: "rgba(45,53,97,0.6)",
-            border: "1px solid rgba(255,248,240,0.1)",
-            padding: "4px 12px",
-            borderRadius: 20,
-          }}
-        >
-          {recentStories.length} {recentStories.length === 1 ? "star" : "stars"}
-        </span>
+          <span style={{ fontSize: 14 }}>⭐</span>
+          <span
+            style={{
+              fontFamily: "var(--wt-font-primary)",
+              fontSize: 14,
+              fontWeight: 700,
+              color: "var(--wt-accent-gold)",
+            }}
+          >
+            {recentStories.length}
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--wt-font-primary)",
+              fontSize: 12,
+              color: "var(--wt-text-muted)",
+            }}
+          >
+            {recentStories.length === 1 ? "story" : "stories"}
+          </span>
+        </motion.div>
       </div>
 
       {/* ── Constellation Canvas — full interactive area ── */}
@@ -247,15 +303,12 @@ export default function StoryLibrary() {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              justifyContent: "center",
+              justifyContent: "end",
               gap: 16,
               pointerEvents: "none",
               zIndex: 3,
             }}
           >
-            <motion.span animate={{ scale: [1, 1.1, 1], opacity: [0.7, 1, 0.7] }} transition={{ duration: 3, repeat: Infinity }} style={{ fontSize: 72 }}>
-              🦊
-            </motion.span>
             <p
               style={{
                 fontFamily: "var(--wt-font-primary)",
@@ -263,6 +316,7 @@ export default function StoryLibrary() {
                 color: "var(--wt-text-muted)",
                 textAlign: "center",
                 padding: "0 48px",
+                paddingBottom: "192px",
                 fontStyle: "italic",
                 lineHeight: 1.6,
               }}
@@ -272,6 +326,85 @@ export default function StoryLibrary() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ── Bottom Action Buttons ── */}
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.6, duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
+        style={{
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          padding: "20px 20px calc(24px + env(safe-area-inset-bottom))",
+          display: "flex",
+          gap: 12,
+          zIndex: 20,
+          // Soft fade so constellation shows through top of bar
+          // background: "linear-gradient(0deg, rgba(10,10,20,0.88) 0%, rgba(10,10,20,0.7) 60%, transparent 100%)",
+          // backdropFilter: "blur(6px)",
+          // WebkitBackdropFilter: "blur(6px)",
+        }}
+      >
+        {/* Home button */}
+        <motion.button
+          whileTap={{ scale: 0.94 }}
+          onClick={handleHome}
+          style={{
+            flex: 1,
+            height: 56,
+            borderRadius: "var(--wt-radius-lg)",
+            background: "rgba(45,53,97,0.65)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            border: "1px solid rgba(255,248,240,0.12)",
+            color: "var(--wt-text-secondary)",
+            fontFamily: "var(--wt-font-primary)",
+            fontSize: 16,
+            fontWeight: 600,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+          </svg>
+          Home
+        </motion.button>
+
+        {/* New Story button — gold CTA */}
+        <motion.button
+          whileTap={{ scale: 0.94 }}
+          onClick={handleNewStory}
+          style={{
+            flex: 2,
+            height: 56,
+            borderRadius: "var(--wt-radius-lg)",
+            background: "var(--wt-accent-gold)",
+            color: "var(--wt-text-on-accent)",
+            fontFamily: "var(--wt-font-primary)",
+            fontSize: 17,
+            fontWeight: 700,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            border: "none",
+            boxShadow: "0 0 24px rgba(255,209,102,0.4), 0 4px 16px rgba(0,0,0,0.3)",
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" />
+          </svg>
+          New Story ✦
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

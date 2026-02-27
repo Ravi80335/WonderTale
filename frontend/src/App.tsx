@@ -22,6 +22,7 @@ import StoryLibrary from './screens/StoryLibrary';
 import ParentGate from './screens/ParentGate';
 import ParentDashboard from './screens/ParentDashboard';
 import VoiceInputScreen from './screens/story/VoiceInputScreen';
+import StoryTransitionScreen from "./screens/story/StoryTransitionScreen";
 import LivingStorybookScreen from './screens/story/LivingStorybookScreen';
 import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
 
@@ -29,17 +30,17 @@ import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
 function AppRouter() {
   const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
   const [sleepFade, setSleepFade] = useState(false);
-  const [storyTopic, setStoryTopic] = useState('');
+  const [storyTopic, setStoryTopic] = useState("");
   // Tracks the hero background pan position — driven by OnboardingFlow step changes
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
 
-  const isHeroBgVisible = screen === 'SPLASH' || screen === 'ONBOARDING';
+  const isHeroBgVisible = screen === "SPLASH" || screen === "ONBOARDING";
 
   // SPLASH: transition after 1.5s
   useEffect(() => {
-    if (screen !== 'SPLASH') return;
+    if (screen !== "SPLASH") return;
     const t = setTimeout(() => {
-      setScreen(isFirstLaunch ? 'ONBOARDING' : 'HOME');
+      setScreen(isFirstLaunch ? "ONBOARDING" : "HOME");
     }, 1500);
     return () => clearTimeout(t);
   }, [screen, isFirstLaunch, setScreen]);
@@ -47,17 +48,17 @@ function AppRouter() {
   const handleStoryLaunch = (topic: string) => {
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
-    setScreen('LIVING_STORYBOOK');
+    // Go to transition screen first — it calls onComplete() after 2.6s
+    setScreen("STORY_TRANSITION");
   };
 
-  const handleStoryEnd = () => setScreen('STORY_COMPLETION');
-  const handleAnotherStory = () => setScreen('VOICE_INPUT');
+  const handleStoryEnd = () => setScreen("STORY_COMPLETION");
+  const handleAnotherStory = () => setScreen("VOICE_INPUT");
   const handleSleep = () => setSleepFade(true);
-  const handleParentPass = () => setScreen('PARENT_DASHBOARD');
+  const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh', background: 'var(--wt-bg-primary)' }}>
-
+    <div style={{ position: "relative", minHeight: "100vh", background: "var(--wt-bg-primary)" }}>
       {/* ── Persistent hero background ───────────────────────────────────
            Lives OUTSIDE AnimatePresence so it never fades when the screen
            switches from SPLASH to ONBOARDING. Only fades in/out at the
@@ -71,13 +72,15 @@ function AppRouter() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
             style={{
-              position: 'fixed', inset: 0, zIndex: 0,
+              position: "fixed",
+              inset: 0,
+              zIndex: 0,
               backgroundImage: `url(${heroIllustration})`,
-              backgroundSize: 'cover',
+              backgroundSize: "cover",
               backgroundPosition: heroBgPos,
               // CSS transition handles the pan; framer-motion handles opacity only
-              transition: 'background-position 1.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
-              willChange: 'background-position',
+              transition: "background-position 1.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+              willChange: "background-position",
             }}
           />
         )}
@@ -88,104 +91,151 @@ function AppRouter() {
            and onboarding content cross-fade simultaneously — the hero bg
            layer above remains fully opaque throughout.                  */}
       <AnimatePresence>
-        {screen === 'SPLASH' && (
+        {screen === "SPLASH" && (
           <motion.div
             key="splash"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.5 }}
-            style={{ position: 'fixed', inset: 0, zIndex: 1 }}
+            style={{ position: "fixed", inset: 0, zIndex: 1 }}
           >
             <SplashScreen />
           </motion.div>
         )}
-        {screen === 'ONBOARDING' && (
+        {screen === "ONBOARDING" && (
           <motion.div
             key="onboarding"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4 }}
-            style={{ position: 'fixed', inset: 0, zIndex: 1 }}
+            style={{ position: "fixed", inset: 0, zIndex: 1 }}
           >
             <OnboardingFlow onBgChange={setHeroBgPos} />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ── All other screens — sequential mode="wait" ──────────────── */}
-      <AnimatePresence mode="wait">
-        {screen === 'HOME' && (
-          <motion.div key="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+      {/* ── All screen transitions — sync crossfade (no mode="wait" flash) ── */}
+      <AnimatePresence>
+        {screen === "HOME" && (
+          <motion.div
+            key="home"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
             <HomeScreen />
           </motion.div>
         )}
 
-        {screen === 'LIBRARY' && (
-          <motion.div key="library"
-            initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
-            transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}>
+        {screen === "LIBRARY" && (
+          <motion.div
+            key="library"
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
+            style={{ position: "fixed", inset: 0 }}
+          >
             <StoryLibrary />
           </motion.div>
         )}
 
-        {screen === 'PARENT_GATE' && (
-          <motion.div key="parent-gate" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <HomeScreen />  {/* Background stays visible */}
-            <ParentGate
-              onPass={handleParentPass}
-              onBack={() => setScreen('HOME')}
-            />
+        {screen === "PARENT_GATE" && (
+          <motion.div
+            key="parent-gate"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <HomeScreen />
+            <ParentGate onPass={handleParentPass} onBack={() => setScreen("HOME")} />
           </motion.div>
         )}
 
-        {screen === 'PARENT_DASHBOARD' && (
-          <motion.div key="parent-dash"
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-            transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}>
+        {screen === "PARENT_DASHBOARD" && (
+          <motion.div
+            key="parent-dash"
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+            style={{ position: "fixed", inset: 0 }}
+          >
             <ParentDashboard />
           </motion.div>
         )}
 
-        {screen === 'VOICE_INPUT' && (
-          <motion.div key="voice"
-            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.05 }}
-            transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}>
-            <VoiceInputScreen
-              onLaunch={handleStoryLaunch}
-              onBack={() => setScreen('HOME')}
-            />
+        {screen === "VOICE_INPUT" && (
+          <motion.div
+            key="voice"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <VoiceInputScreen onLaunch={handleStoryLaunch} onBack={() => setScreen("HOME")} />
           </motion.div>
         )}
 
-        {screen === 'LIVING_STORYBOOK' && (
-          <motion.div key="storybook"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.4 }}>
-            <LivingStorybookScreen
-              topic={storyTopic || currentStoryTopic}
-              onStoryEnd={handleStoryEnd}
-            />
+        {screen === "STORY_TRANSITION" && (
+          // Full-screen — transition owns its own cinematic sequence
+          <motion.div
+            key="story-transition"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <StoryTransitionScreen topic={storyTopic || currentStoryTopic} onComplete={() => setScreen("LIVING_STORYBOOK")} />
           </motion.div>
         )}
 
-        {screen === 'STORY_COMPLETION' && (
-          <motion.div key="completion"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 1.0 }}>
-            <StoryCompletionScreen
-              topic={storyTopic || currentStoryTopic}
-              onAnotherStory={handleAnotherStory}
-              onSleep={handleSleep}
-            />
+        {screen === "LIVING_STORYBOOK" && (
+          <motion.div
+            key="storybook"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <LivingStorybookScreen topic={storyTopic || currentStoryTopic} onStoryEnd={handleStoryEnd} />
+          </motion.div>
+        )}
+
+        {screen === "STORY_COMPLETION" && (
+          <motion.div
+            key="completion"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <StoryCompletionScreen topic={storyTopic || currentStoryTopic} onAnotherStory={handleAnotherStory} onSleep={handleSleep} />
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Sleep fade overlay */}
       <AnimatePresence>
-        {sleepFade && <SleepFade onDone={() => { setSleepFade(false); setScreen('HOME'); }} />}
+        {sleepFade && (
+          <SleepFade
+            onDone={() => {
+              setSleepFade(false);
+              setScreen("HOME");
+            }}
+          />
+        )}
       </AnimatePresence>
 
       {/* Global Curtain transition overlay */}
@@ -200,7 +250,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <AppProvider>
-        <AppRouter />
+        <StoryTransitionScreen topic="dino park" onComplete={() => {}} />
       </AppProvider>
     </ThemeProvider>
   );

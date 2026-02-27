@@ -1,7 +1,7 @@
 // screens/story/VoiceInputScreen.tsx — Spec §5.1: Screen 3
 // State machine: IDLE → LISTENING → PROCESSING → CONFIRMING → LAUNCHING
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import AudioWaveform from '../../components/AudioWaveform';
@@ -29,118 +29,6 @@ const COMPANION_STATES: Record<VoiceInputState, CompanionState> = {
   LAUNCHING:   'casting_spell',
   SUGGESTIONS: 'listening_eager',
 };
-
-// ── Story Launch Vortex — Fibonacci spiral + dark-to-white flash ──────────────
-function StoryLaunchVortex() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    let animationFrame: number;
-    const startTime = performance.now();
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2 - 80;
-
-    // Golden angle ≈ 2.39996 radians (fibonacci / golden ratio spiral)
-    const GOLDEN_ANGLE = 2.39996;
-
-    interface Particle {
-      angle: number;
-      radius: number;
-      speed: number;
-      size: number;
-      color: string;
-      alpha: number;
-    }
-
-    const particles: Particle[] = [];
-    // 100 particles in fibonacci spiral
-    for (let i = 0; i < 100; i++) {
-      particles.push({
-        angle: i * GOLDEN_ANGLE,
-        radius: Math.sqrt(i) * 6,
-        speed: 3 + Math.random() * 6,
-        size: 1.5 + Math.random() * 3,
-        color: Math.random() > 0.4 ? '#FFD166' : (Math.random() > 0.5 ? '#FFF8F0' : '#FBA43C'),
-        alpha: 1,
-      });
-    }
-
-    const draw = (t: DOMHighResTimeStamp) => {
-      const elapsed = t - startTime;
-
-      // Dark overlay builds up (background darkens)
-      const darkAlpha = Math.min(0.97, elapsed / 900);
-      ctx.fillStyle = `rgba(10, 10, 22, ${darkAlpha * 0.15})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // Particles spiral outward
-      if (elapsed < 1000) {
-        const speedMult = 1 + elapsed / 300;
-        particles.forEach(p => {
-          p.angle += 0.05;
-          p.radius += p.speed * speedMult * 0.05;
-          p.alpha = Math.max(0, 1 - (p.radius / (Math.max(canvas.width, canvas.height) * 0.7)));
-
-          const px = cx + Math.cos(p.angle) * p.radius;
-          const py = cy + Math.sin(p.angle) * p.radius;
-
-          ctx.beginPath();
-          ctx.arc(px, py, p.size * (1 + elapsed / 600), 0, Math.PI * 2);
-          ctx.fillStyle = p.color;
-          ctx.globalAlpha = p.alpha * 0.9;
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 12;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          ctx.shadowBlur = 0;
-        });
-      }
-
-      // White-gold flash peak at 1000ms, hold 100ms, fade by 1300ms
-      if (elapsed > 800 && elapsed < 1350) {
-        const flashNorm = (elapsed - 800) / 200; // 0→1 at 1000ms
-        const flashIntensity = flashNorm <= 1 ? flashNorm : Math.max(0, 1 - (elapsed - 1000) / 350);
-        ctx.fillStyle = `rgba(255, 248, 240, ${flashIntensity * 0.95})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      if (elapsed < 2000) {
-        animationFrame = requestAnimationFrame(draw);
-      }
-    };
-
-    animationFrame = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(animationFrame);
-      window.removeEventListener('resize', resize);
-    };
-  }, []);
-
-  return (
-    <motion.canvas
-      ref={canvasRef}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.1 }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 50, pointerEvents: 'none',
-      }}
-    />
-  );
-}
 
 // ── Concentric pulse rings for LISTENING mic ──────────────────────────────────
 function ConcentricRings() {
@@ -222,36 +110,50 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   }, [startCapture, stopCapture, topic]);
 
   const handleLaunch = () => {
-    setVoiceState('LAUNCHING');
-    setTimeout(() => onLaunch(topic), 2200);
+    setVoiceState("LAUNCHING");
+    // Call immediately — StoryTransitionScreen owns the cinematic transition
+    setTimeout(() => onLaunch(topic), 300);
   };
 
   const companionState = COMPANION_STATES[voiceState];
-  const isListening = voiceState === 'LISTENING';
+  const isListening = voiceState === "LISTENING";
 
   return (
     <div
       style={{
-        position: 'fixed', inset: 0,
+        position: "fixed",
+        inset: 0,
         // Deep indigo story background per Spec §5.1
-        background: 'var(--wt-bg-story)',
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'calc(40px + env(safe-area-inset-bottom))',
-        overflow: 'hidden',
+        background: "var(--wt-bg-story)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingTop: "env(safe-area-inset-top)",
+        paddingBottom: "calc(40px + env(safe-area-inset-bottom))",
+        overflow: "hidden",
       }}
     >
       {/* Back button */}
       <button
         onClick={onBack}
         style={{
-          position: 'absolute', top: 'calc(16px + env(safe-area-inset-top))', left: 16,
-          background: 'rgba(45,53,97,0.6)', border: '1px solid rgba(255,248,240,0.1)',
-          borderRadius: 'var(--wt-radius-full)', cursor: 'pointer',
-          color: 'var(--wt-text-muted)', fontSize: 18, zIndex: 10,
-          width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          backdropFilter: 'blur(8px)',
+          position: "absolute",
+          top: "calc(16px + env(safe-area-inset-top))",
+          left: 16,
+          background: "rgba(45,53,97,0.6)",
+          border: "1px solid rgba(255,248,240,0.1)",
+          borderRadius: "var(--wt-radius-full)",
+          cursor: "pointer",
+          color: "var(--wt-text-muted)",
+          fontSize: 18,
+          zIndex: 10,
+          width: 44,
+          height: 44,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backdropFilter: "blur(8px)",
         }}
         aria-label="Go back"
       >
@@ -259,15 +161,22 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
       </button>
 
       {/* Subtle ambient glow at top */}
-      <div style={{
-        position: 'absolute', top: 0, left: '20%', right: '20%', height: 200,
-        background: 'radial-gradient(ellipse at top, rgba(139,159,212,0.12) 0%, transparent 70%)',
-        pointerEvents: 'none', zIndex: 0,
-      }} />
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: "20%",
+          right: "20%",
+          height: 200,
+          background: "radial-gradient(ellipse at top, rgba(139,159,212,0.12) 0%, transparent 70%)",
+          pointerEvents: "none",
+          zIndex: 0,
+        }}
+      />
 
       {/* ── Floating idea bubbles — illustrated circles (IDLE / SUGGESTIONS) ── */}
       <AnimatePresence>
-        {(voiceState === 'IDLE' || voiceState === 'SUGGESTIONS') &&
+        {(voiceState === "IDLE" || voiceState === "SUGGESTIONS") &&
           IDEA_BUBBLES.map((b, i) => (
             <motion.div
               key={b.emoji}
@@ -279,23 +188,28 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
               }}
               exit={{ opacity: 0, scale: 0.3, transition: { duration: 0.3 } }}
               transition={{
-                opacity: { duration: 3.5 + i * 0.3, repeat: Infinity, ease: 'easeInOut' },
-                y: { duration: 4 + i * 0.4, repeat: Infinity, ease: 'easeInOut' },
-                x: { duration: 5 + i * 0.5, repeat: Infinity, ease: 'easeInOut' },
+                opacity: { duration: 3.5 + i * 0.3, repeat: Infinity, ease: "easeInOut" },
+                y: { duration: 4 + i * 0.4, repeat: Infinity, ease: "easeInOut" },
+                x: { duration: 5 + i * 0.5, repeat: Infinity, ease: "easeInOut" },
                 scale: { duration: 0.5 },
               }}
               style={{
-                position: 'absolute',
-                left: b.x, top: b.y,
+                position: "absolute",
+                left: b.x,
+                top: b.y,
                 // Round illustrated circle per spec "30–50px circles with theme illustrations inside"
-                width: b.size, height: b.size,
-                borderRadius: '50%',
+                width: b.size,
+                height: b.size,
+                borderRadius: "50%",
                 background: b.hue,
-                border: '1.5px solid rgba(255,248,240,0.15)',
-                backdropFilter: 'blur(4px)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: `0 4px 16px ${b.hue.replace('0.25', '0.4')}`,
-                pointerEvents: 'none', zIndex: 1,
+                border: "1.5px solid rgba(255,248,240,0.15)",
+                backdropFilter: "blur(4px)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: `0 4px 16px ${b.hue.replace("0.25", "0.4")}`,
+                pointerEvents: "none",
+                zIndex: 1,
                 fontSize: b.size * 0.5,
               }}
             >
@@ -307,10 +221,10 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
       {/* ── Companion ── */}
       <motion.div
         layout
-        style={{ position: 'relative', zIndex: 2, marginTop: 72 }}
+        style={{ position: "relative", zIndex: 2, marginTop: 72 }}
         animate={{
-          scale: voiceState === 'LAUNCHING' ? 1.15 : 1,
-          opacity: voiceState === 'LAUNCHING' ? 0 : 1,
+          scale: voiceState === "LAUNCHING" ? 1.15 : 1,
+          opacity: voiceState === "LAUNCHING" ? 0 : 1,
         }}
         transition={{ duration: 0.4, opacity: { delay: 0.7, duration: 0.25 } }}
       >
@@ -318,20 +232,24 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
       </motion.div>
 
       {/* ── Centre content ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20, zIndex: 2, width: '100%', padding: '0 28px' }}>
-
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 20, zIndex: 2, width: "100%", padding: "0 28px" }}>
         <AnimatePresence mode="wait">
           {/* IDLE: breathing prompt */}
-          {voiceState === 'IDLE' && (
+          {voiceState === "IDLE" && (
             <motion.h2
               key="idle-prompt"
-              initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.35 }}
               style={{
-                fontFamily: 'var(--wt-font-display)', fontSize: 28, fontWeight: 700,
-                color: 'var(--wt-text-primary)', textAlign: 'center',
-                animation: 'wt-breathe-opacity 4s ease-in-out infinite',
-                textShadow: '0 0 20px rgba(139,159,212,0.3)',
+                fontFamily: "var(--wt-font-display)",
+                fontSize: 28,
+                fontWeight: 700,
+                color: "var(--wt-text-primary)",
+                textAlign: "center",
+                animation: "wt-breathe-opacity 4s ease-in-out infinite",
+                textShadow: "0 0 20px rgba(139,159,212,0.3)",
               }}
             >
               Tell me your story idea!
@@ -339,13 +257,18 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           )}
 
           {/* LISTENING: prompt fades to 40% per spec */}
-          {voiceState === 'LISTENING' && (
+          {voiceState === "LISTENING" && (
             <motion.h2
               key="listening-prompt"
-              initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
               style={{
-                fontFamily: 'var(--wt-font-display)', fontSize: 24, fontWeight: 700,
-                color: 'var(--wt-text-primary)', textAlign: 'center',
+                fontFamily: "var(--wt-font-display)",
+                fontSize: 24,
+                fontWeight: 700,
+                color: "var(--wt-text-primary)",
+                textAlign: "center",
               }}
             >
               Tell me your story idea!
@@ -353,46 +276,58 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           )}
 
           {/* PROCESSING: speech bubble per spec */}
-          {voiceState === 'PROCESSING' && (
+          {voiceState === "PROCESSING" && (
             <motion.div
               key="processing"
               initial={{ opacity: 0, scale: 0.85, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+              transition={{ type: "spring", stiffness: 300, damping: 20 }}
               style={{
-                background: 'rgba(26,31,58,0.85)',
-                backdropFilter: 'blur(12px)',
-                border: '1px solid rgba(255,209,102,0.3)',
-                borderRadius: 'var(--wt-radius-lg)',
-                padding: '14px 24px',
-                boxShadow: '0 0 24px rgba(255,209,102,0.15)',
+                background: "rgba(26,31,58,0.85)",
+                backdropFilter: "blur(12px)",
+                border: "1px solid rgba(255,209,102,0.3)",
+                borderRadius: "var(--wt-radius-lg)",
+                padding: "14px 24px",
+                boxShadow: "0 0 24px rgba(255,209,102,0.15)",
               }}
             >
-              <p style={{
-                fontFamily: 'var(--wt-font-primary)', fontSize: 22, fontWeight: 600,
-                color: 'var(--wt-accent-amber)', textAlign: 'center', margin: 0,
-              }}>
+              <p
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 22,
+                  fontWeight: 600,
+                  color: "var(--wt-accent-amber)",
+                  textAlign: "center",
+                  margin: 0,
+                }}
+              >
                 Ooh, I love that idea! ✨
               </p>
             </motion.div>
           )}
 
           {/* CONFIRMING: topic + yes/change buttons */}
-          {voiceState === 'CONFIRMING' && (
+          {voiceState === "CONFIRMING" && (
             <motion.div
               key="confirming"
-              initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              transition={{ duration: 0.4, ease: 'easeOut' }}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, width: '100%' }}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, width: "100%" }}
             >
-              <p style={{
-                fontFamily: 'var(--wt-font-display)', fontSize: 24, fontWeight: 700,
-                color: 'var(--wt-text-primary)', textAlign: 'center',
-                lineHeight: 1.3,
-              }}>
-                A story about{' '}
-                <span style={{ color: 'var(--wt-accent-gold)', textShadow: '0 0 16px rgba(255,209,102,0.4)' }}>{topic}</span>!
+              <p
+                style={{
+                  fontFamily: "var(--wt-font-display)",
+                  fontSize: 24,
+                  fontWeight: 700,
+                  color: "var(--wt-text-primary)",
+                  textAlign: "center",
+                  lineHeight: 1.3,
+                }}
+              >
+                A story about <span style={{ color: "var(--wt-accent-gold)", textShadow: "0 0 16px rgba(255,209,102,0.4)" }}>{topic}</span>!
               </p>
 
               {/* Yes button — gold CTA 75px */}
@@ -400,13 +335,18 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 whileTap={{ scale: 0.96 }}
                 onClick={handleLaunch}
                 style={{
-                  width: '100%', height: 75,
-                  background: 'var(--wt-accent-gold)',
-                  color: 'var(--wt-text-on-accent)',
-                  fontFamily: 'var(--wt-font-primary)', fontSize: 20, fontWeight: 700,
-                  borderRadius: 'var(--wt-radius-lg)', border: 'none', cursor: 'pointer',
-                  boxShadow: '0 0 32px rgba(255,209,102,0.4)',
-                  letterSpacing: '0.01em',
+                  width: "100%",
+                  height: 75,
+                  background: "var(--wt-accent-gold)",
+                  color: "var(--wt-text-on-accent)",
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 20,
+                  fontWeight: 700,
+                  borderRadius: "var(--wt-radius-lg)",
+                  border: "none",
+                  cursor: "pointer",
+                  boxShadow: "0 0 32px rgba(255,209,102,0.4)",
+                  letterSpacing: "0.01em",
                 }}
               >
                 Yes, let's go! ✦
@@ -415,17 +355,23 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
               {/* Change button — glass-morphism secondary per spec */}
               <motion.button
                 whileTap={{ scale: 0.97 }}
-                onClick={() => { setVoiceState('IDLE'); setTopic(''); }}
+                onClick={() => {
+                  setVoiceState("IDLE");
+                  setTopic("");
+                }}
                 style={{
-                  width: '100%', height: 56,
-                  background: 'rgba(45,53,97,0.5)',
-                  backdropFilter: 'blur(12px)',
-                  WebkitBackdropFilter: 'blur(12px)',
-                  color: 'var(--wt-text-secondary)',
-                  fontFamily: 'var(--wt-font-primary)', fontSize: 16, fontWeight: 500,
-                  borderRadius: 'var(--wt-radius-md)',
-                  border: '1px solid rgba(255,248,240,0.15)',
-                  cursor: 'pointer',
+                  width: "100%",
+                  height: 56,
+                  background: "rgba(45,53,97,0.5)",
+                  backdropFilter: "blur(12px)",
+                  WebkitBackdropFilter: "blur(12px)",
+                  color: "var(--wt-text-secondary)",
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 16,
+                  fontWeight: 500,
+                  borderRadius: "var(--wt-radius-md)",
+                  border: "1px solid rgba(255,248,240,0.15)",
+                  cursor: "pointer",
                 }}
               >
                 Hmm, change it
@@ -434,18 +380,19 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           )}
 
           {/* SUGGESTIONS: illustrated suggestion cards */}
-          {voiceState === 'SUGGESTIONS' && (
+          {voiceState === "SUGGESTIONS" && (
             <motion.div
               key="suggestions"
-              initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }}
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
-              transition={{ duration: 0.4, ease: 'easeOut' }}
-              style={{ display: 'flex', gap: 12, padding: '0 4px', scrollbarWidth: 'none' }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              style={{ display: "flex", gap: 12, padding: "0 4px", scrollbarWidth: "none" }}
             >
               {[
-                { emoji: '🦕', label: 'Dino story', color: 'rgba(127,182,133,0.2)' },
-                { emoji: '🌊', label: 'Ocean tale', color: 'rgba(91,190,238,0.2)' },
-                { emoji: '🚀', label: 'Space quest', color: 'rgba(139,159,212,0.2)' },
+                { emoji: "🦕", label: "Dino story", color: "rgba(127,182,133,0.2)" },
+                { emoji: "🌊", label: "Ocean tale", color: "rgba(91,190,238,0.2)" },
+                { emoji: "🚀", label: "Space quest", color: "rgba(139,159,212,0.2)" },
               ].map((s, i) => (
                 <motion.button
                   key={s.label}
@@ -453,23 +400,33 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.1 }}
                   whileTap={{ scale: 0.95 }}
-                  onClick={() => { setTopic(s.label); setVoiceState('CONFIRMING'); }}
+                  onClick={() => {
+                    setTopic(s.label);
+                    setVoiceState("CONFIRMING");
+                  }}
                   style={{
                     flex: 1,
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
-                    padding: '20px 8px 16px',
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "20px 8px 16px",
                     background: s.color,
-                    borderRadius: 'var(--wt-radius-lg)',
-                    border: '1.5px solid rgba(255,248,240,0.12)',
-                    cursor: 'pointer',
-                    backdropFilter: 'blur(8px)',
+                    borderRadius: "var(--wt-radius-lg)",
+                    border: "1.5px solid rgba(255,248,240,0.12)",
+                    cursor: "pointer",
+                    backdropFilter: "blur(8px)",
                   }}
                 >
                   <span style={{ fontSize: 44 }}>{s.emoji}</span>
-                  <span style={{
-                    fontFamily: 'var(--wt-font-primary)', fontSize: 14, fontWeight: 600,
-                    color: 'var(--wt-text-primary)',
-                  }}>
+                  <span
+                    style={{
+                      fontFamily: "var(--wt-font-primary)",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: "var(--wt-text-primary)",
+                    }}
+                  >
                     {s.label}
                   </span>
                 </motion.button>
@@ -480,7 +437,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
 
         {/* Waveform (LISTENING only) */}
         <AnimatePresence>
-          {voiceState === 'LISTENING' && (
+          {voiceState === "LISTENING" && (
             <motion.div
               initial={{ opacity: 0, scaleX: 0.6 }}
               animate={{ opacity: 1, scaleX: 1 }}
@@ -493,11 +450,11 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         </AnimatePresence>
 
         {/* Mic button — IDLE / SUGGESTIONS with concentric rings on LISTENING */}
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {isListening && <ConcentricRings />}
 
           <AnimatePresence>
-            {(voiceState === 'IDLE' || voiceState === 'SUGGESTIONS' || voiceState === 'LISTENING') && (
+            {(voiceState === "IDLE" || voiceState === "SUGGESTIONS" || voiceState === "LISTENING") && (
               <motion.button
                 key="mic"
                 initial={{ opacity: 0, scale: 0.8 }}
@@ -509,21 +466,23 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{
-                  scale: isListening
-                    ? { duration: 0.3 }
-                    : { repeat: Infinity, duration: 2, ease: 'easeInOut' },
+                  scale: isListening ? { duration: 0.3 } : { repeat: Infinity, duration: 2, ease: "easeInOut" },
                   width: { duration: 0.3 },
                   height: { duration: 0.3 },
                 }}
-                onClick={voiceState === 'LISTENING' ? undefined : startListening}
+                onClick={voiceState === "LISTENING" ? undefined : startListening}
                 aria-label="Tap to speak"
                 style={{
-                  borderRadius: '50%',
-                  background: isListening ? '#E85D5D' : 'var(--wt-accent-gold)',
-                  border: 'none', cursor: voiceState === 'LISTENING' ? 'default' : 'pointer',
-                  boxShadow: isListening ? '0 0 40px rgba(232,93,93,0.5)' : 'var(--wt-glow-gold-active)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  zIndex: 2, position: 'relative',
+                  borderRadius: "50%",
+                  background: isListening ? "#E85D5D" : "var(--wt-accent-gold)",
+                  border: "none",
+                  cursor: voiceState === "LISTENING" ? "default" : "pointer",
+                  boxShadow: isListening ? "0 0 40px rgba(232,93,93,0.5)" : "var(--wt-glow-gold-active)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  zIndex: 2,
+                  position: "relative",
                 }}
               >
                 {isListening ? (
@@ -542,9 +501,24 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         </div>
       </div>
 
-      {/* Signature Launch Transition Vortex */}
+      {/* Companion scales up briefly on LAUNCHING, then screen switches */}
       <AnimatePresence>
-        {voiceState === 'LAUNCHING' && <StoryLaunchVortex />}
+        {voiceState === "LAUNCHING" && (
+          <motion.div
+            key="launching-flash"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 50,
+              background: "rgba(255,248,235,0.15)",
+              pointerEvents: "none",
+            }}
+          />
+        )}
       </AnimatePresence>
     </div>
   );

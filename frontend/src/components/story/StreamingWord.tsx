@@ -1,0 +1,36 @@
+// components/story/StreamingWord.tsx — Per-word kinetic typography
+// Spec §5.2: 80ms opacity/transform/filter reveal, emotion CSS classes
+
+import { useState, useEffect } from 'react';
+import type { WordEmotion } from '../../types';
+
+interface WordProps {
+  text: string;
+  emotion: WordEmotion;
+  index: number;
+}
+
+export default function StreamingWord({ text, emotion, index }: WordProps) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const stagger = Math.min(index * 40, 400);
+    const t = setTimeout(() => setVisible(true), stagger);
+    return () => clearTimeout(t);
+  }, [index]);
+
+  return (
+    <span
+      className={emotion ? `wt-word-${emotion}` : undefined}
+      style={{
+        display: 'inline',
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'scale(1)' : 'scale(0.92)',
+        filter: visible ? 'blur(0px)' : 'blur(2px)',
+        transition: 'opacity 80ms ease-out, transform 80ms ease-out, filter 80ms ease-out',
+        marginRight: '0.28em',
+      }}
+    >
+      {text}
+    </span>
+  );
+}

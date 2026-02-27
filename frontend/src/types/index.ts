@@ -5,16 +5,17 @@
 // ─────────────────────────────────
 
 export type AppScreen =
-  | 'SPLASH'
-  | 'ONBOARDING'
-  | 'HOME'
-  | 'VOICE_INPUT'
-  | 'STORY_LAUNCH'
-  | 'LIVING_STORYBOOK'
-  | 'STORY_COMPLETION'
-  | 'LIBRARY'
-  | 'PARENT_GATE'
-  | 'PARENT_DASHBOARD';
+  | "SPLASH"
+  | "ONBOARDING"
+  | "HOME"
+  | "VOICE_INPUT"
+  | "STORY_TRANSITION"
+  | "STORY_LAUNCH"
+  | "LIVING_STORYBOOK"
+  | "STORY_COMPLETION"
+  | "LIBRARY"
+  | "PARENT_GATE"
+  | "PARENT_DASHBOARD";
 
 // ─────────────────────────────────
 // Child Profile
