@@ -15,7 +15,7 @@ import { PROFILE_BG_POSITION } from "../screens/onboarding/OnboardingFlow";
 // Together the two visible halves form the seamless illustration split.
 
 export default function CurtainTransition() {
-  const { triggerCurtain, curtainTarget, setScreen, resetCurtain } = useApp();
+  const { triggerCurtain, curtainTarget, curtainDelay, setScreen, resetCurtain } = useApp();
   const [phase, setPhase] = useState<"idle" | "closing" | "closed" | "opening">("idle");
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export default function CurtainTransition() {
         setPhase("closed");
         // 2. Change underlying screen while hidden
         setScreen(curtainTarget || "HOME");
-        // 3. Briefly stay closed (0.4s), then open
+        // 3. Briefly stay closed (variable length delay depending on routing event), then open
         setTimeout(() => {
           setPhase("opening");
           // 4. Reset state after fully open (0.8s)
@@ -34,7 +34,7 @@ export default function CurtainTransition() {
             setPhase("idle");
             resetCurtain();
           }, 800);
-        }, 400);
+        }, curtainDelay);
       }, 800);
     }
   }, [triggerCurtain, phase, setScreen, curtainTarget, resetCurtain]);

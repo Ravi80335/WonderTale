@@ -138,7 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (msg.url) {
         setCurrentIllustrationUrl(msg.url);
       } else if (msg.data) {
-        setCurrentIllustrationUrl(`data:image/png;base64,${msg.data}`);
+        setCurrentIllustrationUrl(msg.data);
       }
     }
     if (msg.type === 'session_resumption' && msg.token) {

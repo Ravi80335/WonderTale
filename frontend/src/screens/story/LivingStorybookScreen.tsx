@@ -45,6 +45,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     setStoryChoices,
     quizQuestions,
     setQuizQuestions,
+    isReplaySession,
   } = useApp();
 
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler } = useSession();
@@ -71,9 +72,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [showInterruption, setShowInterruption] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
 
-  // If we came from a replay and have text, we treat the story as done instantly
-  // so the end buttons/controls appear immediately.
-  const isReplay = storySegments.length > 0;
+  // If we came from a replay, the context explicitly marks it as isReplaySession.
+  const isReplay = isReplaySession;
   const [storyDone, setStoryDone] = useState(isReplay);
   const [showEndButton, setShowEndButton] = useState(isReplay);
 
@@ -89,7 +89,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   // When replaying, jump to the end state and stop reading words out slowly if already fully hydrated
   useEffect(() => {
-    if (isReplay) {
+    if (isReplay && storySegments.length > 0) {
       setStoryBookState("NARRATING");
       // Fast forward all the way to the end of the text
       setCurrentSlideIdx(storySegments.length - 1);

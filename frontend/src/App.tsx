@@ -38,6 +38,7 @@ function AppRouter() {
     performCurtainTransition,
     librarySlideDirection,
     setLibrarySlideDirection,
+    setIsReplaySession,
   } = useApp();
   const { userId } = useAuth();
   const { startSession, endSession, sessionStatus } = useSession();
@@ -67,6 +68,7 @@ function AppRouter() {
   const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
+    setIsReplaySession(false);
     // Connect immediately so the backend starts working while the user still
     // sees the VoiceInputScreen (companion casting-spell animation).
     // Navigation to STORY_TRANSITION happens above when sessionStatus → ACTIVE.
@@ -83,7 +85,7 @@ function AppRouter() {
     }
   };
   const handleAnotherStory = () => setScreen("VOICE_INPUT");
-  const handleSleep = () => performCurtainTransition("HOME");
+  const handleSleep = () => performCurtainTransition("HOME", 2000);
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
   return (

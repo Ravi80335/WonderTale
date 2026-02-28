@@ -25,14 +25,10 @@ interface AppContextValue {
   completeOnboarding: () => void;
   triggerCurtain: boolean;
   curtainTarget: AppScreen | null;
-  performCurtainTransition: (target: AppScreen) => void;
+  performCurtainTransition: (target: AppScreen, delayMs?: number) => void;
   resetCurtain: () => void;
-
-  // Child Profile
-  // Now managed by AuthContext
-
-  // Accessibility (shorthand applied to <html> classes)
-  // Now managed by AuthContext
+  curtainDelay: number;
+  setCurtainDelay: (delay: number) => void;
 
   // Story Session
   currentStoryTopic: string;
@@ -54,11 +50,12 @@ interface AppContextValue {
   quizQuestions: QuizQuestion[] | null;
   setQuizQuestions: (questions: QuizQuestion[] | null) => void;
 
-  // Recent Stories (library)
   recentStories: RecentStory[];
   updateStories: (stories: RecentStory[]) => void;
   librarySlideDirection: "left" | "right";
   setLibrarySlideDirection: (dir: "left" | "right") => void;
+  isReplaySession: boolean;
+  setIsReplaySession: (val: boolean) => void;
 }
 
 // ─────────────────────────────────
@@ -85,6 +82,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [triggerCurtain, setTriggerCurtain] = useState(false);
   const [curtainTarget, setCurtainTarget] = useState<AppScreen | null>(null);
   const [librarySlideDirection, setLibrarySlideDirection] = useState<"left" | "right">("right");
+  const [isReplaySession, setIsReplaySession] = useState(false);
+  const [curtainDelay, setCurtainDelay] = useState(400);
 
   const { userId } = useAuth();
 
@@ -104,14 +103,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     initData();
   }, [userId, isFirstLaunch]);
 
-  const performCurtainTransition = useCallback((target: AppScreen) => {
+  const performCurtainTransition = useCallback((target: AppScreen, delayMs = 400) => {
     setCurtainTarget(target);
+    setCurtainDelay(delayMs);
     setTriggerCurtain(true);
   }, []);
 
   const resetCurtain = useCallback(() => {
     setTriggerCurtain(false);
     setCurtainTarget(null);
+    setCurtainDelay(400);
   }, []);
 
   const completeOnboarding = useCallback(() => {
@@ -132,6 +133,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         completeOnboarding,
         triggerCurtain,
         curtainTarget,
+        curtainDelay,
+        setCurtainDelay,
         performCurtainTransition,
         resetCurtain,
         currentStoryTopic,
@@ -152,6 +155,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateStories,
         librarySlideDirection,
         setLibrarySlideDirection,
+        isReplaySession,
+        setIsReplaySession,
       }}
     >
       {children}

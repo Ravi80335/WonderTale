@@ -107,9 +107,7 @@ export default function RecentStoriesRow({ stories }: RecentStoriesRowProps) {
                 style={{
                   width: "100%",
                   height: 100,
-                  background: story.thumbnailBase64
-                    ? `url(data:image/png;base64,${story.thumbnailBase64}) center/cover`
-                    : "linear-gradient(135deg,#2D3561,#1A1F3A)",
+                  background: story.thumbnailBase64 ? `url(${story.thumbnailBase64}) center/cover` : "linear-gradient(135deg,#2D3561,#1A1F3A)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",

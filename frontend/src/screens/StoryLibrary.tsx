@@ -2,6 +2,7 @@
 // Uses shared ConstellationCanvas component — real stories from AppContext
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
@@ -21,6 +22,8 @@ export default function StoryLibrary() {
     setQuizQuestions,
     setCurrentResearchFact,
     setCurrentIllustrationUrl,
+    setLibrarySlideDirection,
+    setIsReplaySession,
   } = useApp();
   const { profile, userId } = useAuth();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
@@ -46,6 +49,8 @@ export default function StoryLibrary() {
       setCurrentIllustrationUrl(details.illustrations?.[0] || story.thumbnailUrl || null);
 
       setCurrentStoryTopic(story.title);
+      flushSync(() => setLibrarySlideDirection("left"));
+      setIsReplaySession(true);
       setScreen("LIVING_STORYBOOK");
     } catch (e) {
       console.error("Failed to load full story details", e);
@@ -55,7 +60,10 @@ export default function StoryLibrary() {
     }
   };
 
-  const handleHome = () => setScreen("HOME");
+  const handleHome = () => {
+    flushSync(() => setLibrarySlideDirection("right"));
+    setScreen("HOME");
+  };
   const handleNewStory = () => setScreen("VOICE_INPUT");
 
   return (
@@ -238,7 +246,7 @@ export default function StoryLibrary() {
                   background: selectedStory.thumbnailUrl
                     ? `url(${selectedStory.thumbnailUrl}) center/cover`
                     : selectedStory.thumbnailBase64
-                      ? `url(data:image/png;base64,${selectedStory.thumbnailBase64}) center/cover`
+                      ? `url(${selectedStory.thumbnailBase64}) center/cover`
                       : "var(--wt-gradient-dusk)",
                   display: "flex",
                   alignItems: "center",
