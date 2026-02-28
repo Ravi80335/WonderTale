@@ -5,7 +5,6 @@
 // ─────────────────────────────────
 
 export type AppScreen =
-  | "SPLASH"
   | "ONBOARDING"
   | "HOME"
   | "VOICE_INPUT"

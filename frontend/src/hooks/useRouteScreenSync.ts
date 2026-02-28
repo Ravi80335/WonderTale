@@ -97,7 +97,7 @@ export function useRouteScreenSync(screen: AppScreen) {
     }
 
     const onManagedRoute = location.pathname === "/library" || !!matchPath("/story/:storyId", location.pathname);
-    if (onManagedRoute && (screen === "SPLASH" || screen === "ONBOARDING")) return;
+    if (onManagedRoute && screen === "ONBOARDING") return;
     if (onManagedRoute) {
       navigate("/", { replace: true });
     }

@@ -71,8 +71,9 @@ const AppContext = createContext<AppContextValue | null>(null);
 // ─────────────────────────────────
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [screen, setScreen] = useState<AppScreen>("SPLASH");
   const [isFirstLaunch] = useState<boolean>(!hasOnboarded());
+  const { userId } = useAuth();
+  const [screen, setScreen] = useState<AppScreen>(() => (!userId || isFirstLaunch ? "ONBOARDING" : "HOME"));
   const [currentStoryTopic, setCurrentStoryTopic] = useState("");
   const [currentIllustrationUrl, setCurrentIllustrationUrl] = useState<string | null>(null);
   const [storyBookState, setStoryBookState] = useState<StoryBookSubState>("NARRATING");
@@ -87,8 +88,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isReplaySession, setIsReplaySession] = useState(false);
   const [activeStoryRouteId, setActiveStoryRouteId] = useState<string | null>(null);
   const [curtainDelay, setCurtainDelay] = useState(400);
-
-  const { userId } = useAuth();
 
   console.log("screen: ", screen);
 

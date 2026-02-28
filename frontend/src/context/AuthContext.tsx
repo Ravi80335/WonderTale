@@ -6,6 +6,7 @@ import { createProfile, getProfile, updateProfile as apiUpdateProfile } from '..
 
 interface AuthContextValue {
   userId: string | null;
+  isReady: boolean;
   initializeUser: () => string;
   signup: (profileData: Partial<ChildProfile>) => Promise<void>;
   profile: ChildProfile;
@@ -19,6 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(getLocalUserId());
   const [profile, setProfile] = useState<ChildProfile>(loadProfile() ?? DEFAULT_PROFILE);
   const [isFirstLaunch] = useState<boolean>(!hasOnboarded());
+  const [isReady, setIsReady] = useState<boolean>(false);
 
   // Sync accessibility classes to <html> on profile change
   const applyAccessibilityClasses = useCallback(() => {
@@ -36,13 +38,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Initial load from API
   useEffect(() => {
-    if (!userId || isFirstLaunch) return;
+    if (!userId || isFirstLaunch) {
+      setIsReady(true);
+      return;
+    }
+
     const initData = async () => {
       try {
         const apiProfile = await getProfile(userId);
         if (apiProfile) setProfile(apiProfile);
       } catch (err) {
         console.error("Failed to load initial profile from API", err);
+      } finally {
+        setIsReady(true);
       }
     };
     initData();
@@ -94,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       userId,
+      isReady,
       initializeUser,
       signup,
       profile,

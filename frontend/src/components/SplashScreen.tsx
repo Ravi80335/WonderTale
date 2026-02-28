@@ -3,8 +3,7 @@ import LottiePlayer from "./LottiePlayer";
 import mascotHandWaveUrl from "../assets/lottie/mascot_hand_wave.lottie?url";
 
 // ── Splash screen ─────────────────────────────────────────
-// The hero illustration background is rendered as a persistent layer in App.tsx
-// so it never fades during the Splash → Onboarding transition.
+// The hero illustration background is supplied by the splash shell in App.tsx.
 // This component renders only: gradient overlay + logo content.
 //
 // Hidden 0×0 LottiePlayer: forces DotLottie's WebAssembly module to initialise
