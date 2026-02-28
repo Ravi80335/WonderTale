@@ -87,16 +87,33 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   isPausedRef.current = isPaused;
   const currentTranscriptionRef = useRef("");
 
-  // When replaying, jump to the end state and stop reading words out slowly if already fully hydrated
+  // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
+  // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
   useEffect(() => {
-    if (isReplay && storySegments.length > 0) {
-      setStoryBookState("NARRATING");
-      // Fast forward all the way to the end of the text
-      setCurrentSlideIdx(storySegments.length - 1);
-      currentSlideIdxRef.current = storySegments.length - 1;
-      setTypedCount(storySegments[storySegments.length - 1].split(/\s+/).filter(Boolean).length);
-    }
+    if (!isReplay || storySegments.length === 0) return;
+
+    slidesRef.current = storySegments;
+    hasContentRef.current = true;
+    setSlides(storySegments);
+    setStoryBookState("NARRATING");
+    setImageLoading(false);
+
+    const lastIdx = storySegments.length - 1;
+    const lastWords = storySegments[lastIdx].split(/\s+/).filter(Boolean).length;
+    currentSlideIdxRef.current = lastIdx;
+    setCurrentSlideIdx(lastIdx);
+    setTypedCount(lastWords);
+    setStoryDone(true);
+    setShowEndButton(true);
   }, [isReplay, storySegments, setStoryBookState]);
+
+  // Refresh/deep-link replay can hydrate illustration/text without WS events.
+  // Ensure the crystal loader does not remain stuck waiting for tool_result/illustration messages.
+  useEffect(() => {
+    if (isReplay && (storySegments.length > 0 || !!currentIllustrationUrl)) {
+      setImageLoading(false);
+    }
+  }, [isReplay, storySegments.length, currentIllustrationUrl]);
 
   const { startCapture, stopCapture } = useAudioCapture();
 

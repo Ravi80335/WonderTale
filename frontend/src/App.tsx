@@ -14,7 +14,8 @@ import { WELCOME_BG_POSITION } from './screens/onboarding/OnboardingFlow';
 // Components
 import CurtainTransition from "./components/CurtainTransition";
 import SplashScreen from './components/SplashScreen';
-import { SessionProvider, useSession } from './context/SessionContext';
+import { SessionProvider } from "./context/SessionContext";
+import { useRouteScreenSync } from "./hooks/useRouteScreenSync";
 
 // Screens
 import OnboardingFlow from './screens/onboarding/OnboardingFlow';
@@ -22,11 +23,7 @@ import HomeScreen from './screens/HomeScreen';
 import StoryLibrary from './screens/StoryLibrary';
 import ParentGate from './screens/ParentGate';
 import ParentDashboard from './screens/ParentDashboard';
-import VoiceInputScreen from './screens/story/VoiceInputScreen';
-import StoryTransitionScreen from "./screens/story/StoryTransitionScreen";
-import LivingStorybookScreen from './screens/story/LivingStorybookScreen';
-import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
-
+import StoryFlowOrchestrator from "./screens/story/StoryFlowOrchestrator";
 
 function AppRouter() {
   const {
@@ -39,10 +36,9 @@ function AppRouter() {
     librarySlideDirection,
     setLibrarySlideDirection,
     setIsReplaySession,
+    setActiveStoryRouteId,
   } = useApp();
   const { userId } = useAuth();
-  const { startSession, endSession, sessionStatus } = useSession();
-  const [storyTopic, setStoryTopic] = useState("");
   // Tracks the hero background pan position — driven by OnboardingFlow step changes
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
 
@@ -57,35 +53,8 @@ function AppRouter() {
     return () => clearTimeout(t);
   }, [screen, isFirstLaunch, userId, setScreen]);
 
-  // Once the backend sends its first event, advance from VoiceInputScreen →
-  // StoryTransitionScreen. The transition animation covers any remaining latency.
-  useEffect(() => {
-    if (sessionStatus === "ACTIVE" && screen === "VOICE_INPUT") {
-      setScreen("STORY_TRANSITION");
-    }
-  }, [sessionStatus, screen, setScreen]);
+  useRouteScreenSync(screen);
 
-  const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
-    setStoryTopic(topic);
-    setCurrentStoryTopic(topic);
-    setIsReplaySession(false);
-    // Connect immediately so the backend starts working while the user still
-    // sees the VoiceInputScreen (companion casting-spell animation).
-    // Navigation to STORY_TRANSITION happens above when sessionStatus → ACTIVE.
-    startSession(topic, mode);
-  };
-
-  const handleStoryEnd = (wasReplay?: boolean) => {
-    endSession();
-    if (wasReplay) {
-      setLibrarySlideDirection("left");
-      setScreen("LIBRARY");
-    } else {
-      setScreen("STORY_COMPLETION");
-    }
-  };
-  const handleAnotherStory = () => setScreen("VOICE_INPUT");
-  const handleSleep = () => performCurtainTransition("HOME", 2000);
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
   return (
@@ -203,57 +172,19 @@ function AppRouter() {
           </motion.div>
         )}
 
-        {screen === "VOICE_INPUT" && (
-          <motion.div
-            key="voice"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            style={{ position: "fixed", inset: 0 }}
-          >
-            <VoiceInputScreen onLaunch={handleStoryLaunch} onBack={() => setScreen("HOME")} />
-          </motion.div>
-        )}
-
-        {screen === "STORY_TRANSITION" && (
-          // Full-screen — transition owns its own cinematic sequence
-          <motion.div
-            key="story-transition"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            style={{ position: "fixed", inset: 0 }}
-          >
-            <StoryTransitionScreen topic={storyTopic || currentStoryTopic} onComplete={() => setScreen("LIVING_STORYBOOK")} />
-          </motion.div>
-        )}
-
-        {screen === "LIVING_STORYBOOK" && (
-          <motion.div
-            key="storybook"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            style={{ position: "fixed", inset: 0 }}
-          >
-            <LivingStorybookScreen topic={storyTopic || currentStoryTopic} onStoryEnd={handleStoryEnd} />
-          </motion.div>
-        )}
-
-        {screen === "STORY_COMPLETION" && (
-          <motion.div
-            key="completion"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-            style={{ position: "fixed", inset: 0 }}
-          >
-            <StoryCompletionScreen topic={storyTopic || currentStoryTopic} onAnotherStory={handleAnotherStory} onSleep={handleSleep} />
-          </motion.div>
+        {(screen === "VOICE_INPUT" || screen === "STORY_TRANSITION" || screen === "LIVING_STORYBOOK" || screen === "STORY_COMPLETION") && (
+          <SessionProvider>
+            <StoryFlowOrchestrator
+              screen={screen}
+              currentStoryTopic={currentStoryTopic}
+              setCurrentStoryTopic={setCurrentStoryTopic}
+              setScreen={setScreen}
+              setIsReplaySession={setIsReplaySession}
+              setActiveStoryRouteId={setActiveStoryRouteId}
+              setLibrarySlideDirection={setLibrarySlideDirection}
+              performCurtainTransition={performCurtainTransition}
+            />
+          </SessionProvider>
         )}
       </AnimatePresence>
 
@@ -270,9 +201,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <AppProvider>
-          <SessionProvider>
-            <AppRouter />
-          </SessionProvider>
+          <AppRouter />
         </AppProvider>
       </AuthProvider>
     </ThemeProvider>

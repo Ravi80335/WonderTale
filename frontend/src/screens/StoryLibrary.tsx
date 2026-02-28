@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
 import { getStoryDetails } from "../lib/api";
+import { pickRenderableMediaUrl } from "../lib/media";
 import StarField from "../components/StarField";
 import ConstellationCanvas from "../components/ConstellationCanvas";
 import ParentGate from "./ParentGate";
@@ -24,6 +25,7 @@ export default function StoryLibrary() {
     setCurrentIllustrationUrl,
     setLibrarySlideDirection,
     setIsReplaySession,
+    setActiveStoryRouteId,
   } = useApp();
   const { profile, userId } = useAuth();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
@@ -46,9 +48,10 @@ export default function StoryLibrary() {
       setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
 
       // Seed first illustration
-      setCurrentIllustrationUrl(details.illustrations?.[0] || story.thumbnailUrl || null);
+      setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], story.thumbnailUrl));
 
       setCurrentStoryTopic(story.title);
+      setActiveStoryRouteId(story.id);
       flushSync(() => setLibrarySlideDirection("left"));
       setIsReplaySession(true);
       setScreen("LIVING_STORYBOOK");

@@ -56,6 +56,8 @@ interface AppContextValue {
   setLibrarySlideDirection: (dir: "left" | "right") => void;
   isReplaySession: boolean;
   setIsReplaySession: (val: boolean) => void;
+  activeStoryRouteId: string | null;
+  setActiveStoryRouteId: (id: string | null) => void;
 }
 
 // ─────────────────────────────────
@@ -83,6 +85,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [curtainTarget, setCurtainTarget] = useState<AppScreen | null>(null);
   const [librarySlideDirection, setLibrarySlideDirection] = useState<"left" | "right">("right");
   const [isReplaySession, setIsReplaySession] = useState(false);
+  const [activeStoryRouteId, setActiveStoryRouteId] = useState<string | null>(null);
   const [curtainDelay, setCurtainDelay] = useState(400);
 
   const { userId } = useAuth();
@@ -157,6 +160,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLibrarySlideDirection,
         isReplaySession,
         setIsReplaySession,
+        activeStoryRouteId,
+        setActiveStoryRouteId,
       }}
     >
       {children}
