@@ -53,7 +53,6 @@ export default function HomeScreen() {
   useEffect(() => {
     const t = setInterval(() => {
       setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
-      setMascotAnim("lookaround");
     }, 6000);
     return () => clearInterval(t);
   }, []);
@@ -62,7 +61,6 @@ export default function HomeScreen() {
   const advanceSuggestion = () => {
     if (mascotAnim === "joy") return;
     setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
-    setMascotAnim("lookaround");
   };
 
   // useCallback keeps the function reference stable so React.memo on

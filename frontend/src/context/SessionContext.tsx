@@ -127,13 +127,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // which is updated every render, so stale closures are never an issue.
 
   const handleWsMessage = (msg: WsServerMessage) => {
-    // Advance to ACTIVE on the first meaningful backend event
+    // Advance to ACTIVE — and navigate to StoryTransitionScreen — once research
+    // is done.  Waiting for research_topic tool_result means the long API wait
+    // (10+ s) stays on VoiceInputScreen while the companion animates, and the
+    // transition animation plays while story generation is already underway.
     if (statusRef.current === 'CONNECTING') {
-      if (
-        msg.type === 'thinking'   || msg.type === 'tool_call'    ||
-        msg.type === 'transcription' || msg.type === 'turn_complete' ||
-        msg.type === 'illustration'
-      ) {
+      if (msg.type === 'tool_result' && msg.name === 'research_topic') {
         statusRef.current = 'ACTIVE';
         setSessionStatus('ACTIVE');
       }
@@ -199,9 +198,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // ── Public API ───────────────────────────────────────────────────────────────
 
   const startSession = useCallback((topic: string, mode: 'audio' | 'text') => {
-    // Reset per-session routing state
+    // Reset per-session routing state.
+    // NOTE: do NOT clear messageHandlerRef here — VoiceInputScreen registers its
+    // handler before startSession is called (via setTimeout delay) so it can
+    // capture the greeting transcription while still on that screen.
+    // endSession() already cleared the handler from any prior session.
     bufferedMsgsRef.current   = [];
-    messageHandlerRef.current = null;
     hasSentInitRef.current    = false;
     pendingTopicRef.current   = topic;
     pendingModeRef.current    = mode;

@@ -12,6 +12,7 @@ interface Props {
   storySegments: string[];
   researchFact: string | null;
   quizQuestions: QuizQuestion[] | null;
+  transcriptions?: string[];
 }
 
 // ── Quiz sub-component ─────────────────────────────────────────────────────────
@@ -198,6 +199,7 @@ export default function DiscoverPanel({
   storySegments,
   researchFact,
   quizQuestions,
+  transcriptions = [],
 }: Props) {
   return (
     <motion.div
@@ -337,7 +339,46 @@ export default function DiscoverPanel({
           </section>
         )}
 
-        {/* ── Section 2: Quiz ── */}
+        {/* ── Section 2: WonderTale Said ── */}
+        {transcriptions.length > 0 && (
+          <section>
+            <p style={{
+              fontFamily: 'var(--wt-font-display)', fontSize: 13, fontWeight: 700,
+              color: 'var(--wt-accent-amber)', letterSpacing: '0.08em',
+              textTransform: 'uppercase', margin: '0 0 12px',
+            }}>
+              💬 WonderTale Said
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {transcriptions.map((t, i) => (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.06 }}
+                  style={{
+                    background: 'rgba(139,159,212,0.1)',
+                    border: '1px solid rgba(139,159,212,0.2)',
+                    borderRadius: 'var(--wt-radius-md)',
+                    padding: '10px 14px',
+                    display: 'flex', gap: 10, alignItems: 'flex-start',
+                  }}
+                >
+                  <span style={{ fontSize: 16, flexShrink: 0, lineHeight: 1.5 }}>✦</span>
+                  <p style={{
+                    fontFamily: 'var(--wt-font-primary)', fontSize: 14,
+                    color: 'var(--wt-text-secondary)', lineHeight: 1.55, margin: 0,
+                    fontStyle: 'italic',
+                  }}>
+                    {t}
+                  </p>
+                </motion.div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── Section 3: Quiz ── */}
         {quizQuestions && quizQuestions.length > 0 && (
           <section>
             <p style={{

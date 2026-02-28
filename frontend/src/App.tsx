@@ -30,7 +30,7 @@ import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
 
 function AppRouter() {
   const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
-  const { startSession, endSession } = useSession();
+  const { startSession, endSession, sessionStatus } = useSession();
   const [sleepFade, setSleepFade] = useState(false);
   const [storyTopic, setStoryTopic] = useState("");
   // Tracks the hero background pan position — driven by OnboardingFlow step changes
@@ -47,14 +47,21 @@ function AppRouter() {
     return () => clearTimeout(t);
   }, [screen, isFirstLaunch, setScreen]);
 
+  // Once the backend sends its first event, advance from VoiceInputScreen →
+  // StoryTransitionScreen. The transition animation covers any remaining latency.
+  useEffect(() => {
+    if (sessionStatus === 'ACTIVE' && screen === 'VOICE_INPUT') {
+      setScreen('STORY_TRANSITION');
+    }
+  }, [sessionStatus, screen, setScreen]);
+
   const handleStoryLaunch = (topic: string, mode: 'audio' | 'text' = 'audio') => {
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
-    // Initiate WS session NOW — StoryTransitionScreen covers the latency.
-    // mode='audio' → Gemini Live bidi (user speaks topic in LivingStorybookScreen)
-    // mode='text'  → text-only agent (topic sent as text turn automatically)
+    // Connect immediately so the backend starts working while the user still
+    // sees the VoiceInputScreen (companion casting-spell animation).
+    // Navigation to STORY_TRANSITION happens above when sessionStatus → ACTIVE.
     startSession(topic, mode);
-    setScreen("STORY_TRANSITION");
   };
 
   const handleStoryEnd = () => {

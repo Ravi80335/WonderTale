@@ -83,7 +83,7 @@ export default function InterruptionOverlay({ onDismiss, choices, onSelectChoice
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ delay: 0.6 + i * 0.1, type: 'spring', stiffness: 240, damping: 22 }}
               whileTap={{ scale: 0.94 }}
-              onClick={() => { onSelectChoice?.(choice); onDismiss(); }}
+              onClick={() => { onSelectChoice?.(choice); }}
               style={{
                 flex: 1, maxWidth: 160,
                 padding: '14px 12px',

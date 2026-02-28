@@ -1,13 +1,20 @@
 // components/story/StoryTextPanel.tsx
-// z10: Bottom story text panel — gradient backdrop, progress bar, streaming words
+// z10: Bottom story text panel — slide-based word typing
+//
+// One accessibility_text segment = one slide.
+// Words are revealed one-by-one (typewriter effect).
+// Slide indicator dots show overall story progress.
+// AnimatePresence handles the slide-to-slide transition.
 
-import type { StoryWord } from '../../types';
+import { AnimatePresence, motion } from 'framer-motion';
 import StreamingWord from './StreamingWord';
 import MagicCursor from './MagicCursor';
-import { motion } from 'framer-motion';
 
 interface Props {
-  displayedWords: StoryWord[];
+  currentSlideText: string;
+  slideIndex: number;
+  totalSlides: number;
+  typedCount: number;
   progressPct: number;
   isPaused: boolean;
   showInterruption: boolean;
@@ -15,12 +22,20 @@ interface Props {
 }
 
 export default function StoryTextPanel({
-  displayedWords,
+  currentSlideText,
+  slideIndex,
+  totalSlides,
+  typedCount,
   progressPct,
   isPaused,
   showInterruption,
   showChoice,
 }: Props) {
+  const words = currentSlideText.split(/\s+/).filter(Boolean);
+  const visibleWords = words.slice(0, typedCount);
+  const isTyping = typedCount < words.length;
+  const overlayOpen = showInterruption || showChoice;
+
   return (
     <div
       style={{
@@ -28,21 +43,22 @@ export default function StoryTextPanel({
         bottom: 0,
         left: 0,
         right: 0,
-        height: '42vh',
+        height: '46vh',
         background:
-          'linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.85) 28%, rgba(13,13,26,0.92) 100%)',
+          'linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)',
         backdropFilter: 'blur(3px)',
         WebkitBackdropFilter: 'blur(3px)',
         zIndex: 'var(--wt-z-text-panel)' as unknown as number,
-        paddingTop: 48,
+        paddingTop: 40,
         paddingLeft: 24,
         paddingRight: 24,
         paddingBottom: 'calc(88px + env(safe-area-inset-bottom))',
         display: 'flex',
         flexDirection: 'column',
+        gap: 10,
       }}
     >
-      {/* Progress bar */}
+      {/* Overall story progress bar */}
       <div
         style={{
           position: 'absolute',
@@ -51,12 +67,11 @@ export default function StoryTextPanel({
           right: 0,
           height: 3,
           background: 'rgba(255,248,240,0.08)',
-          zIndex: 'var(--wt-z-progress)' as unknown as number,
         }}
       >
         <motion.div
           animate={{ width: `${progressPct}%` }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.6, ease: 'easeOut' }}
           style={{
             height: '100%',
             background: 'linear-gradient(90deg, var(--wt-accent-amber), var(--wt-accent-gold))',
@@ -65,25 +80,72 @@ export default function StoryTextPanel({
         />
       </div>
 
-      {/* Story text */}
+      {/* Slide indicator dots */}
+      {totalSlides > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 5,
+            flexShrink: 0,
+          }}
+        >
+          {Array.from({ length: totalSlides }).map((_, i) => (
+            <motion.div
+              key={i}
+              animate={{
+                width: i === slideIndex ? 18 : 6,
+                background:
+                  i < slideIndex
+                    ? 'rgba(240,183,117,0.55)'
+                    : i === slideIndex
+                    ? 'var(--wt-accent-gold)'
+                    : 'rgba(255,248,240,0.18)',
+              }}
+              transition={{ duration: 0.3 }}
+              style={{
+                height: 5,
+                borderRadius: 3,
+                flexShrink: 0,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Slide text — AnimatePresence so each slide fades+slides in */}
       <div
-        className="story-text"
         style={{
-          fontFamily: 'var(--wt-font-primary)',
-          fontSize: 20,
-          lineHeight: 1.7,
-          color: 'var(--wt-text-primary)',
-          maxWidth: 340,
-          margin: '0 auto',
           flex: 1,
-          overflowY: 'auto',
-          scrollbarWidth: 'none',
+          overflow: 'hidden',
+          position: 'relative',
         }}
       >
-        {displayedWords.map((w, i) => (
-          <StreamingWord key={i} text={w.text} emotion={w.emotion} index={i} />
-        ))}
-        <MagicCursor visible={!isPaused && !showInterruption && !showChoice} />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={slideIndex}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="story-text"
+            style={{
+              fontFamily: 'var(--wt-font-primary)',
+              fontSize: 20,
+              lineHeight: 1.72,
+              color: 'var(--wt-text-primary)',
+              maxWidth: 340,
+              margin: '0 auto',
+            }}
+          >
+            {visibleWords.map((word, i) => (
+              <StreamingWord key={i} text={word} emotion={null} index={i} />
+            ))}
+            {' '}
+            <MagicCursor visible={isTyping && !isPaused && !overlayOpen} />
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

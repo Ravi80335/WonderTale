@@ -7,10 +7,11 @@
 // State machine: IDLE → LAUNCHING (mic)
 //                IDLE/SUGGESTIONS → CONFIRMING → LAUNCHING (text)
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import { useApp } from '../../context/AppContext';
+import { useSession } from '../../context/SessionContext';
 import type { VoiceInputState, CompanionState } from '../../types';
 
 // Shared with StoryTransitionScreen — companion lands here before handoff
@@ -48,6 +49,8 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const { setScreen, currentStoryTopic } = useApp();
   void setScreen;
 
+  const { setMessageHandler } = useSession();
+
   const [voiceState, setVoiceState] = useState<VoiceInputState>(
     currentStoryTopic ? 'CONFIRMING' : 'IDLE'
   );
@@ -55,12 +58,31 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const [topic, setTopic] = useState(currentStoryTopic || '');
   // typedTopic holds the live text-input value
   const [typedTopic, setTypedTopic] = useState('');
+  // Accumulates WonderTale's greeting + excitement sentence during LAUNCHING
+  const agentTextRef = useRef('');
+  const [agentText, setAgentText] = useState('');
 
   // Idle timeout → SUGGESTIONS
   useEffect(() => {
     if (voiceState !== 'IDLE') return;
     const t = setTimeout(() => setVoiceState('SUGGESTIONS'), 5000);
     return () => clearTimeout(t);
+  }, [voiceState]);
+
+  // Register WS handler during LAUNCHING to capture greeting + excitement sentence.
+  // Messages arriving before research_topic result stays on this screen.
+  useEffect(() => {
+    if (voiceState !== 'LAUNCHING') return;
+    agentTextRef.current = '';
+    setAgentText('');
+    setMessageHandler((msg) => {
+      if (msg.type === 'transcription' && msg.text) {
+        agentTextRef.current += msg.text;
+        setAgentText(agentTextRef.current);
+      }
+    });
+    return () => setMessageHandler(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceState]);
 
   // ── Audio path ───────────────────────────────────────────────────────────────
@@ -315,6 +337,48 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 Hmm, change it
               </motion.button>
             </motion.div>
+          )}
+
+          {/* LAUNCHING: WonderTale's greeting + excitement sentence (text mode),
+               or a pulsing indicator while audio mode is warming up */}
+          {voiceState === 'LAUNCHING' && (
+            agentText ? (
+              <motion.p
+                key="launching-text"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5, ease: 'easeOut' }}
+                style={{
+                  fontFamily: 'var(--wt-font-display)',
+                  fontSize: 18, fontWeight: 500,
+                  color: 'var(--wt-text-primary)',
+                  textAlign: 'center',
+                  lineHeight: 1.55,
+                  textShadow: '0 0 20px rgba(139,159,212,0.35)',
+                  padding: '0 8px',
+                }}
+              >
+                {agentText}
+              </motion.p>
+            ) : (
+              <motion.p
+                key="launching-waiting"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0.35, 0.75, 0.35] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                style={{
+                  fontFamily: 'var(--wt-font-primary)',
+                  fontSize: 15, fontWeight: 400,
+                  color: 'var(--wt-text-muted)',
+                  textAlign: 'center',
+                  letterSpacing: '0.06em',
+                }}
+              >
+                Conjuring your adventure…
+              </motion.p>
+            )
           )}
 
           {/* SUGGESTIONS: illustrated suggestion cards */}

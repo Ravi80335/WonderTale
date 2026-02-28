@@ -31,6 +31,7 @@ import asyncio
 import json
 import logging
 import traceback
+from json import dumps as _json_dumps
 
 from fastapi import WebSocket, WebSocketDisconnect
 from google.adk.agents import RunConfig
@@ -52,6 +53,12 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
     logger.debug("Streaming to client [user=%s session=%s]", user_id[:8], session_id[:8])
     await ws.send_json({"type": "thinking"})
 
+    # SSE mode (with PROGRESSIVE_SSE_STREAMING) emits function_call events on
+    # BOTH the streaming partial event AND the final non-partial event, each with
+    # a different `fc.id`.  Dedup by name+args so the client sees each call once
+    # regardless of how many event copies ADK produces.
+    seen_tool_calls: set[str] = set()
+
     async for event in text_runner.run_async(
         user_id=user_id,
         session_id=session_id,
@@ -60,6 +67,10 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
     ):
         # ── Tool calls ────────────────────────────────────────────────
         for fc in event.get_function_calls():
+            dedup_key = f"{fc.name}|{_json_dumps(fc.args, sort_keys=True) if fc.args else ''}"
+            if dedup_key in seen_tool_calls:
+                continue
+            seen_tool_calls.add(dedup_key)
             logger.info("Tool call: %s", fc.name)
             await ws.send_json({"type": "tool_call", "name": fc.name})
 

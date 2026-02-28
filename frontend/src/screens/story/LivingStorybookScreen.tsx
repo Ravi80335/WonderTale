@@ -2,8 +2,10 @@
 // Layer stack: z1 Illustration → z5 Particles → z10 TextPanel → z12 Progress
 //              → z20 Companion → z30 Controls → z40 Interruption → z50 Choice/Discover
 //
-// Visual layers are extracted to components/story/* — this file owns story state,
-// message handling, and UI coordination. WS/audio lifecycle lives in SessionContext.
+// Story text is displayed as slides: one accessibility_text segment per slide,
+// words typed one-by-one at 120 ms/word, then auto-advance to the next slide.
+// Transcription messages are NOT displayed — they duplicate accessibility_text
+// and are only routed to the Discover panel for the "WonderTale Said" section.
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -19,21 +21,17 @@ import DiscoverPanel from "../../components/story/DiscoverPanel";
 import { useApp } from "../../context/AppContext";
 import { useSession } from "../../context/SessionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
-import type { WordEmotion, AmbientScene, WsServerMessage } from "../../types";
+import type { AmbientScene, WsServerMessage } from "../../types";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-interface StoryWord {
-  text: string;
-  emotion: WordEmotion;
-}
+// How many words to advance per tick, and how many ms between ticks
+const WORD_INTERVAL_MS = 120;
+// Pause between a slide finishing and the next slide starting (ms)
+const SLIDE_ADVANCE_DELAY_MS = 1800;
 
 interface Props {
   topic: string;
   onStoryEnd: () => void;
 }
-
-// ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const {
@@ -58,7 +56,19 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     setMessageHandler,
   } = useSession();
 
-  const [displayedWords, setDisplayedWords] = useState<StoryWord[]>([]);
+  // ── Slide state ──────────────────────────────────────────────────────────────
+  // Each accessibility_text message becomes one slide.
+
+  const [slides, setSlides] = useState<string[]>([]);
+  const [currentSlideIdx, setCurrentSlideIdx] = useState(0);
+  const [typedCount, setTypedCount] = useState(0); // words typed on current slide
+
+  // Ref mirrors for use inside intervals/timeouts (no stale closures)
+  const slidesRef = useRef<string[]>([]);
+  const currentSlideIdxRef = useRef(0);
+
+  // ── Other UI state ────────────────────────────────────────────────────────────
+
   const [isPaused, setIsPaused] = useState(false);
   const [showChoice, setShowChoice] = useState(false);
   const [showInterruption, setShowInterruption] = useState(false);
@@ -67,12 +77,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [showEndButton, setShowEndButton] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const [wandInvitation, setWandInvitation] = useState(false);
-  const [segmentProgress, setSegmentProgress] = useState({ current: 0, total: 1 });
+  // Accumulates WonderTale's conversational turns for the Discover panel
+  const [transcriptions, setTranscriptions] = useState<string[]>([]);
 
-  const pendingWordsRef = useRef<string[]>([]);
   const isPausedRef = useRef(false);
   isPausedRef.current = isPaused;
   const hasContentRef = useRef(false);
+  // Accumulates partial transcription chunks within a single turn
+  const currentTranscriptionRef = useRef('');
 
   const { startCapture, stopCapture } = useAudioCapture();
 
@@ -92,35 +104,27 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           break;
 
         case "transcription": {
+          // Accumulate WonderTale's conversational turns for the Discover panel.
+          // The main story text comes via accessibility_text (structured side-channel).
+          // Transcription is NOT shown in the main panel — it duplicates accessibility_text.
           const text = msg.text?.trim();
           if (!text) break;
-          hasContentRef.current = true;
-          const words = text.split(/\s+/).filter(Boolean);
-          pendingWordsRef.current.push(...words);
-          if (!msg.partial) {
-            pendingWordsRef.current.push("\n");
-          }
-          setStoryBookState("NARRATING");
-          setImageLoading(false);
+          currentTranscriptionRef.current +=
+            (currentTranscriptionRef.current ? ' ' : '') + text;
           break;
         }
 
         case "turn_complete":
-          setDisplayedWords((prev) => {
-            if (pendingWordsRef.current.length === 0) return prev;
-            const flush = pendingWordsRef.current
-              .filter((w) => w !== "\n")
-              .map((w) => ({ text: w, emotion: null as WordEmotion }));
-            pendingWordsRef.current = [];
-            return [...prev, ...flush];
-          });
-          if (hasContentRef.current) {
-            setStoryDone(true);
+          // Flush the accumulated conversational turn into the Discover list
+          if (currentTranscriptionRef.current) {
+            const captured = currentTranscriptionRef.current;
+            currentTranscriptionRef.current = '';
+            setTranscriptions((prev) => [...prev, captured]);
           }
+          // storyDone is triggered by the slide auto-advance effect, not here.
           break;
 
         case "interrupted":
-          pendingWordsRef.current = [];
           stopAudio();
           setStoryBookState("NARRATING");
           break;
@@ -130,25 +134,27 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           setImageLoading(false);
           break;
 
-        case "accessibility_text":
+        case "accessibility_text": {
+          // Each segment becomes a new slide. Words are typed in the interval below.
+          const text = msg.text ?? '';
+          if (!text) break;
+          slidesRef.current = [...slidesRef.current, text];
+          setSlides((prev) => [...prev, text]);
+          hasContentRef.current = true;
+          setStoryBookState("NARRATING");
+          setImageLoading(false);
           // Accumulate all segments for the Discover panel
-          setStorySegments((prev) => [...prev, msg.text]);
+          setStorySegments((prev) => [...prev, text]);
           // First segment also seeds the quick research fact
-          if (msg.text && !currentResearchFact) {
-            setCurrentResearchFact(msg.text);
+          if (!currentResearchFact) {
+            setCurrentResearchFact(text);
           }
-          setSegmentProgress({
-            current: msg.segment_index ?? 0,
-            total: msg.total_segments ?? 1,
-          });
           break;
+        }
 
         case "story_choices":
-          // Real AI-generated choices — surface the choice overlay automatically
+          // Store AI choices — they surface through the Wand overlay, not automatically
           setStoryChoices(msg.choices);
-          setShowChoice(true);
-          setIsPaused(true);
-          setStoryBookState("CHOICE");
           break;
 
         case "quiz_data":
@@ -168,8 +174,6 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   );
 
   // ── Register message handler — flush buffered events from transition screen ──
-  // Runs whenever handleMessage identity changes (i.e. currentResearchFact changes).
-  // setMessageHandler only updates a ref + flushes buffer; no WS side effects.
 
   useEffect(() => {
     setMessageHandler(handleMessage);
@@ -204,17 +208,41 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Word drain — renders pending words one-by-one at 120ms intervals ─────────
+  // ── Word typing — advance typedCount at 120 ms/word ──────────────────────────
 
   useEffect(() => {
     const timer = setInterval(() => {
       if (isPausedRef.current) return;
-      const word = pendingWordsRef.current.shift();
-      if (!word || word === "\n") return;
-      setDisplayedWords((prev) => [...prev, { text: word, emotion: null }]);
-    }, 120);
+      const slideWords =
+        slidesRef.current[currentSlideIdxRef.current]
+          ?.split(/\s+/).filter(Boolean) ?? [];
+      setTypedCount((prev) => (prev < slideWords.length ? prev + 1 : prev));
+    }, WORD_INTERVAL_MS);
     return () => clearInterval(timer);
   }, []);
+
+  // ── Slide auto-advance — fires when all words of the current slide are typed ──
+
+  useEffect(() => {
+    if (isPaused) return;
+    const slideWords =
+      slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
+    if (slideWords.length === 0 || typedCount < slideWords.length) return;
+
+    const nextIdx = currentSlideIdx + 1;
+    if (nextIdx < slides.length) {
+      // More slides queued — advance after a breath pause
+      const t = setTimeout(() => {
+        currentSlideIdxRef.current = nextIdx;
+        setCurrentSlideIdx(nextIdx);
+        setTypedCount(0);
+      }, SLIDE_ADVANCE_DELAY_MS);
+      return () => clearTimeout(t);
+    } else if (hasContentRef.current) {
+      // Last slide finished — mark story as done
+      setStoryDone(true);
+    }
+  }, [typedCount, slides, currentSlideIdx, isPaused]);
 
   // ── Show end button after storyDone ─────────────────────────────────────────
 
@@ -257,9 +285,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setShowInterruption(false);
       setShowChoice(false);
       setStoryBookState("NARRATING");
-      // Reset story content for the new branch
-      setDisplayedWords([]);
-      pendingWordsRef.current = [];
+      // Reset slide state for the new story branch
+      slidesRef.current = [];
+      currentSlideIdxRef.current = 0;
+      setSlides([]);
+      setCurrentSlideIdx(0);
+      setTypedCount(0);
       hasContentRef.current = false;
       setStoryDone(false);
       setShowEndButton(false);
@@ -268,6 +299,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setStoryChoices(null);
       setQuizQuestions(null);
       setCurrentResearchFact(null);
+      setTranscriptions([]);
+      currentTranscriptionRef.current = '';
       sendText(choice.label);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,10 +312,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   const ambientTheme: AmbientScene = "forest";
   const overlayActive = showInterruption || showChoice;
-  const progressPct =
-    segmentProgress.total > 1
-      ? Math.min(100, (segmentProgress.current / segmentProgress.total) * 100)
-      : Math.min(100, (displayedWords.length / 200) * 100);
+
+  // Smooth progress across all slides + within the current slide
+  const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
+  const progressPct = slides.length > 0
+    ? Math.min(100, ((currentSlideIdx + (typedCount / Math.max(slideWords.length, 1))) / slides.length) * 100)
+    : 0;
 
   // Real AI choices when available, generic fallbacks otherwise
   const activeChoices = storyChoices ?? [
@@ -316,9 +351,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         <CompanionPlaceholder state="story_idle" size={64} />
       </motion.div>
 
-      {/* z10: Story Text Panel */}
+      {/* z10: Story Text Panel — slide-based word typing */}
       <StoryTextPanel
-        displayedWords={displayedWords}
+        currentSlideText={slides[currentSlideIdx] ?? ''}
+        slideIndex={currentSlideIdx}
+        totalSlides={slides.length}
+        typedCount={typedCount}
         progressPct={progressPct}
         isPaused={isPaused}
         showInterruption={showInterruption}
@@ -345,6 +383,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             storySegments={storySegments}
             researchFact={currentResearchFact}
             quizQuestions={quizQuestions}
+            transcriptions={transcriptions}
             onDismiss={() => {
               setShowDiscover(false);
               setIsPaused(false);
