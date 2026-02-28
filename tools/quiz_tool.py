@@ -18,6 +18,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from agents.quiz import quiz_agent
+from db import get_db, crud
 from sessions.media_queue import push
 
 
@@ -81,6 +82,7 @@ async def generate_quiz(
     child_name: str,
     child_age: int,
     session_id: str,
+    story_id: str | None = None,
 ) -> None:
     """
     Background task: generate quiz questions and push to client.
@@ -122,6 +124,12 @@ async def generate_quiz(
         if not validated:
             print("[Quiz] ⚠️  No valid questions parsed — skipping")
             return
+
+        if story_id:
+            import uuid
+            async with get_db() as db:
+                if db:
+                    await crud.save_quiz(db, story_id=uuid.UUID(story_id), questions=validated)
 
         await push(session_id, {
             "type": "quiz_data",

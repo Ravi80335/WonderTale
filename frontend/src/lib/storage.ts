@@ -1,9 +1,8 @@
 // lib/storage.ts — Child profile + story history persistence
 
-import type { ChildProfile, RecentStory } from '../types';
+import type { ChildProfile } from "../types";
 
-const PROFILE_KEY = 'wt_child_profile';
-const STORIES_KEY = 'wt_stories';
+const PROFILE_KEY = "wt_child_profile";
 const ONBOARDED_KEY = 'wt_onboarded';
 
 export const DEFAULT_PROFILE: ChildProfile = {
@@ -53,19 +52,4 @@ export function markOnboarded(): void {
   localStorage.setItem(ONBOARDED_KEY, 'true');
 }
 
-export function saveStory(story: RecentStory): void {
-  const stories = loadStories();
-  // Put newest first, cap at 50 (constellation layout supports 21 visible; rest stored for history)
-  const updated = [story, ...stories.filter((s) => s.id !== story.id)].slice(0, 50);
-  localStorage.setItem(STORIES_KEY, JSON.stringify(updated));
-}
 
-export function loadStories(): RecentStory[] {
-  const raw = localStorage.getItem(STORIES_KEY);
-  if (!raw) return [];
-  try {
-    return JSON.parse(raw) as RecentStory[];
-  } catch {
-    return [];
-  }
-}

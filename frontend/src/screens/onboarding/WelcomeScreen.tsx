@@ -91,7 +91,7 @@ export default function WelcomeScreen({ onContinue, onParentTap }: WelcomeScreen
         transition={{ duration: 1.8, ease: "easeIn" }}
         style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
       >
-        <StarField count={50} />
+        <StarField count={40} />
       </motion.div>
 
       {/* Content wrapper — position:relative + zIndex:1 lifts it above the

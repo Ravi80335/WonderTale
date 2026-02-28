@@ -3,9 +3,11 @@
 
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
-import AmbientParticles from "../components/AmbientParticles";
-import { useApp } from "../context/AppContext";
 import heroIllustration from "../assets/hero-illustration.jpg";
+import AmbientParticles from "../components/AmbientParticles";
+
+import { useAuth } from "../context/AuthContext";
+import { useApp } from "../context/AppContext";
 
 import { getGreeting, SUGGESTIONS, STARS } from "./home/constants";
 import type { MascotAnim } from "./home/types";
@@ -36,7 +38,8 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export default function HomeScreen() {
-  const { profile, recentStories, setScreen, setCurrentStoryTopic } = useApp();
+  const { profile } = useAuth();
+  const { recentStories, setScreen, setCurrentStoryTopic, setLibrarySlideDirection } = useApp();
 
   // ── Suggestion cycling ────────────────────────────────────────────────────
   const [suggIdx, setSuggIdx] = useState(0);
@@ -257,14 +260,16 @@ export default function HomeScreen() {
         </div>
         {/* end scrollable */}
 
-        {/* ── INPUT BAR — floats over content, no flex space reserved ──── */}
         <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10 }}>
           <StoryInputBar
             value={textInput}
             onChange={setTextInput}
             onSubmit={handleTextSubmit}
             onMicTap={handleMicTap}
-            onLibraryPress={() => setScreen("LIBRARY")}
+            onLibraryPress={() => {
+              setLibrarySlideDirection("right");
+              setScreen("LIBRARY");
+            }}
           />
         </div>
       </div>

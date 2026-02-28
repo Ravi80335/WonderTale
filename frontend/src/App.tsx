@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AppProvider, useApp } from './context/AppContext';
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from './context/ThemeContext';
 
 // Persistent hero illustration shared between Splash and Onboarding
@@ -11,8 +12,7 @@ import heroIllustration from './assets/hero-illustration.jpg';
 import { WELCOME_BG_POSITION } from './screens/onboarding/OnboardingFlow';
 
 // Components
-import CurtainTransition from './components/CurtainTransition';
-import SleepFade from './components/SleepFade';
+import CurtainTransition from "./components/CurtainTransition";
 import SplashScreen from './components/SplashScreen';
 import { SessionProvider, useSession } from './context/SessionContext';
 
@@ -29,33 +29,42 @@ import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
 
 
 function AppRouter() {
-  const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
+  const {
+    screen,
+    setScreen,
+    isFirstLaunch,
+    currentStoryTopic,
+    setCurrentStoryTopic,
+    performCurtainTransition,
+    librarySlideDirection,
+    setLibrarySlideDirection,
+  } = useApp();
+  const { userId } = useAuth();
   const { startSession, endSession, sessionStatus } = useSession();
-  const [sleepFade, setSleepFade] = useState(false);
   const [storyTopic, setStoryTopic] = useState("");
   // Tracks the hero background pan position — driven by OnboardingFlow step changes
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
 
   const isHeroBgVisible = screen === "SPLASH" || screen === "ONBOARDING";
 
-  // SPLASH: transition after 1.5s
+  // SPLASH: transition after 1.5s. Reroute if no active user.
   useEffect(() => {
     if (screen !== "SPLASH") return;
     const t = setTimeout(() => {
-      setScreen(isFirstLaunch ? "ONBOARDING" : "HOME");
+      setScreen(!userId || isFirstLaunch ? "ONBOARDING" : "HOME");
     }, 1500);
     return () => clearTimeout(t);
-  }, [screen, isFirstLaunch, setScreen]);
+  }, [screen, isFirstLaunch, userId, setScreen]);
 
   // Once the backend sends its first event, advance from VoiceInputScreen →
   // StoryTransitionScreen. The transition animation covers any remaining latency.
   useEffect(() => {
-    if (sessionStatus === 'ACTIVE' && screen === 'VOICE_INPUT') {
-      setScreen('STORY_TRANSITION');
+    if (sessionStatus === "ACTIVE" && screen === "VOICE_INPUT") {
+      setScreen("STORY_TRANSITION");
     }
   }, [sessionStatus, screen, setScreen]);
 
-  const handleStoryLaunch = (topic: string, mode: 'audio' | 'text' = 'audio') => {
+  const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
     // Connect immediately so the backend starts working while the user still
@@ -64,12 +73,17 @@ function AppRouter() {
     startSession(topic, mode);
   };
 
-  const handleStoryEnd = () => {
+  const handleStoryEnd = (wasReplay?: boolean) => {
     endSession();
-    setScreen("STORY_COMPLETION");
+    if (wasReplay) {
+      setLibrarySlideDirection("left");
+      setScreen("LIBRARY");
+    } else {
+      setScreen("STORY_COMPLETION");
+    }
   };
   const handleAnotherStory = () => setScreen("VOICE_INPUT");
-  const handleSleep = () => setSleepFade(true);
+  const handleSleep = () => performCurtainTransition("HOME");
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
   return (
@@ -150,9 +164,9 @@ function AppRouter() {
         {screen === "LIBRARY" && (
           <motion.div
             key="library"
-            initial={{ x: "100%" }}
+            initial={{ x: librarySlideDirection === "left" ? "-100%" : "100%" }}
             animate={{ x: 0 }}
-            exit={{ x: "100%" }}
+            exit={{ x: librarySlideDirection === "left" ? "-100%" : "100%" }}
             transition={{ duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
             style={{ position: "fixed", inset: 0 }}
           >
@@ -241,18 +255,6 @@ function AppRouter() {
         )}
       </AnimatePresence>
 
-      {/* Sleep fade overlay */}
-      <AnimatePresence>
-        {sleepFade && (
-          <SleepFade
-            onDone={() => {
-              setSleepFade(false);
-              setScreen("HOME");
-            }}
-          />
-        )}
-      </AnimatePresence>
-
       {/* Global Curtain transition overlay */}
       <CurtainTransition />
     </div>
@@ -264,12 +266,13 @@ function AppRouter() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AppProvider>
-        {/* SessionProvider must be inside AppProvider (needs useApp for setters) */}
-        <SessionProvider>
-          <AppRouter />
-        </SessionProvider>
-      </AppProvider>
+      <AuthProvider>
+        <AppProvider>
+          <SessionProvider>
+            <AppRouter />
+          </SessionProvider>
+        </AppProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

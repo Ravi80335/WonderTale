@@ -18,6 +18,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from agents.choices import choices_agent
+from db import get_db, crud
 from sessions.media_queue import push
 
 
@@ -82,6 +83,7 @@ async def generate_story_choices(
     child_name: str,
     child_age: int,
     session_id: str,
+    story_id: str | None = None,
 ) -> None:
     """
     Background task: generate 2 story choices and push to client.
@@ -110,6 +112,12 @@ async def generate_story_choices(
         if not validated:
             print("[Choices] ⚠️  No valid choices parsed — skipping")
             return
+
+        if story_id:
+            import uuid
+            async with get_db() as db:
+                if db:
+                    await crud.save_choices(db, story_id=uuid.UUID(story_id), choices=validated)
 
         await push(session_id, {
             "type": "story_choices",

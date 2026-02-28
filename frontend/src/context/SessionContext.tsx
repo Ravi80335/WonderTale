@@ -27,6 +27,7 @@ import {
 } from 'react';
 
 import { useApp } from './AppContext';
+import { useAuth } from "./AuthContext";
 import { useAudioPlayback } from '../hooks/useAudioPlayback';
 import { useWebSocket } from '../hooks/useWebSocket';
 import type { WsServerMessage } from '../types';
@@ -76,14 +77,8 @@ const SessionCtx = createContext<SessionContextValue | null>(null);
 // ── Provider ─────────────────────────────────────────────────────────────────
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const {
-    profile,
-    setCurrentIllustrationUrl,
-    setCurrentResearchFact,
-    setStorySegments,
-    setStoryChoices,
-    setQuizQuestions,
-  } = useApp();
+  const { setCurrentIllustrationUrl, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions } = useApp();
+  const { profile } = useAuth();
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
@@ -139,8 +134,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
 
     // Update AppContext for data needed before LivingStorybookScreen mounts
-    if (msg.type === 'illustration' && msg.data) {
-      setCurrentIllustrationUrl(msg.data);
+    if (msg.type === "illustration") {
+      if (msg.url) {
+        setCurrentIllustrationUrl(msg.url);
+      } else if (msg.data) {
+        setCurrentIllustrationUrl(`data:image/png;base64,${msg.data}`);
+      }
     }
     if (msg.type === 'session_resumption' && msg.token) {
       resumeTokenRef.current = msg.token;

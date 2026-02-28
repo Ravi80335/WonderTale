@@ -1,0 +1,3 @@
+"""
+WonderTale — storage package init
+"""

@@ -9,12 +9,14 @@ import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import ConstellationCanvas from '../../components/ConstellationCanvas';
 import { useApp } from '../../context/AppContext';
 import type { RecentStory } from '../../types';
+import { listStories } from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
 
 type CompletionPhase =
-  | 'SKY_FORMING'      // 0–1500ms: sky fades in, existing constellation draws
-  | 'STAR_BIRTH'       // 1500–3800ms: line + star birth animation
-  | 'COMPANION_RISES'  // 3800–5200ms: companion slides up
-  | 'CONTENT_REVEALS'; // 5200ms+: card + buttons
+  | "SKY_FORMING" // 0–1500ms: sky fades in, existing constellation draws
+  | "STAR_BIRTH" // 1500–3800ms: line + star birth animation
+  | "COMPANION_RISES" // 3800–5200ms: companion slides up
+  | "CONTENT_REVEALS"; // 5200ms+: card + buttons
 
 interface StoryCompletionScreenProps {
   topic: string;
@@ -23,46 +25,59 @@ interface StoryCompletionScreenProps {
 }
 
 export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }: StoryCompletionScreenProps) {
-  const { addStory, recentStories, profile, currentIllustrationUrl } = useApp();
-  const [phase, setPhase] = useState<CompletionPhase>('SKY_FORMING');
+  const { recentStories, currentIllustrationUrl, updateStories } = useApp();
+  const { userId, profile } = useAuth();
+  const [phase, setPhase] = useState<CompletionPhase>("SKY_FORMING");
   const [newStory, setNewStory] = useState<RecentStory | null>(null);
-  const [transitionState, setTransitionState] = useState<'IDLE' | 'RESTARTING' | 'SLEEPING'>('IDLE');
+  const [transitionState, setTransitionState] = useState<"IDLE" | "RESTARTING">("IDLE");
 
-  // Save story on mount — once saved, it becomes the first item in recentStories
+  // Load newest story from API on mount
   useEffect(() => {
-    const story: RecentStory = {
-      id: crypto.randomUUID(),
-      title: topic || 'A magical adventure',
-      summary: `${profile.name} went on an adventure!`,
-      themes: profile.interests.slice(0, 2),
-      factsCount: 3,
-      completedAt: new Date().toISOString(),
-    };
-    addStory(story);
-    setNewStory(story);
+    if (!userId) return;
+    listStories(userId)
+      .then((apiStories) => {
+        if (apiStories.length > 0) {
+          setNewStory(apiStories[0]);
+          updateStories(apiStories); // Sync the global library state
+        } else {
+          // Fallback if API fails
+          setNewStory({
+            id: crypto.randomUUID(),
+            title: topic || "A magical adventure",
+            summary: `${profile.name} went on an adventure!`,
+            themes: profile.interests.slice(0, 2),
+            factsCount: 3,
+            completedAt: new Date().toISOString(),
+          });
+        }
+      })
+      .catch(console.error);
 
-    const t1 = setTimeout(() => setPhase('STAR_BIRTH'), 1500);
-    const t2 = setTimeout(() => setPhase('COMPANION_RISES'), 3800);
-    const t3 = setTimeout(() => setPhase('CONTENT_REVEALS'), 5200);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const t1 = setTimeout(() => setPhase("STAR_BIRTH"), 1500);
+    const t2 = setTimeout(() => setPhase("COMPANION_RISES"), 3800);
+    const t3 = setTimeout(() => setPhase("CONTENT_REVEALS"), 5200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [userId, profile]); // Added dependencies since profile is used inside the fallback
 
   // recentStories from context — refreshed after addStory
   const stories = useMemo(() => recentStories, [recentStories]);
 
   const handleAnotherStory = () => {
-    if (transitionState !== 'IDLE') return;
-    setTransitionState('RESTARTING');
+    if (transitionState !== "IDLE") return;
+    setTransitionState("RESTARTING");
     setTimeout(() => onAnotherStory(), 900);
   };
 
   const handleSleepMode = () => {
-    if (transitionState !== 'IDLE') return;
-    setTransitionState('SLEEPING');
-    setTimeout(() => onSleep(), 5000);
+    if (transitionState !== "IDLE") return;
+    onSleep(); // Fast trigger: App.tsx handles the curtain overlay
   };
 
-  const constellationReady = phase !== 'SKY_FORMING';
+  const constellationReady = phase !== "SKY_FORMING";
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--wt-bg-story)", overflow: "hidden" }}>
@@ -166,7 +181,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
               transition={{ type: "spring", stiffness: 160, damping: 18 }}
               style={{ display: "flex", flexDirection: "column", alignItems: "center" }}
             >
-              <CompanionPlaceholder state={transitionState === "SLEEPING" ? "story_sleepy" : "excited"} size={150} />
+              <CompanionPlaceholder state="excited" size={150} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -223,7 +238,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                   {topic || "A Magical Adventure"}
                 </p>
                 <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 4 }}>
-                  {profile.interests.slice(0, 2).map((t) => (
+                  {profile.interests.slice(0, 2).map((t: string) => (
                     <span
                       key={t}
                       style={{
@@ -302,18 +317,6 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
           )}
         </AnimatePresence>
       </div>
-
-      {/* Sleep overlay */}
-      <AnimatePresence>
-        {transitionState === "SLEEPING" && (
-          <motion.div
-            initial={{ backgroundColor: "rgba(0,0,0,0)" }}
-            animate={{ backgroundColor: "rgba(0,0,0,1)" }}
-            transition={{ duration: 5, ease: "easeInOut" }}
-            style={{ position: "absolute", inset: 0, zIndex: 100, pointerEvents: "none" }}
-          />
-        )}
-      </AnimatePresence>
 
       {/* Restart ripple */}
       <AnimatePresence>

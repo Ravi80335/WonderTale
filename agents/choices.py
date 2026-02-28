@@ -55,5 +55,6 @@ choices_agent = Agent(
     instruction=CHOICES_SYSTEM_INSTRUCTION,
     generate_content_config=types.GenerateContentConfig(
         temperature=0.85,
+        response_mime_type="application/json",
     ),
 )

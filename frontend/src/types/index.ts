@@ -125,34 +125,35 @@ export interface WsSessionResumptionMessage {
   token: string;
 }
 export interface WsIllustrationMessage {
-  type: 'illustration';
-  data: string; // base64
+  type: "illustration";
+  data?: string; // base64
+  url?: string; // R2 public URL
   alt: string;
   segment_index: number;
   total_segments: number;
 }
 export interface WsAccessibilityTextMessage {
-  type: 'accessibility_text';
+  type: "accessibility_text";
   text: string;
   segment_index: number;
   total_segments: number;
 }
 export interface WsErrorMessage {
-  type: 'error';
+  type: "error";
   message: string;
 }
 export interface QuizQuestion {
   question: string;
-  options: string[];   // exactly 3 options
+  options: string[]; // exactly 3 options
   answer_idx: number;
   hint: string;
 }
 export interface WsStoryChoicesMessage {
-  type: 'story_choices';
+  type: "story_choices";
   choices: StoryChoiceOption[];
 }
 export interface WsQuizDataMessage {
-  type: 'quiz_data';
+  type: "quiz_data";
   questions: QuizQuestion[];
 }
 
@@ -171,9 +172,12 @@ export type WsServerMessage =
   | WsQuizDataMessage;
 
 // Outgoing client messages
-export interface WsTextMessage  { type: 'text'; text: string }
+export interface WsTextMessage {
+  type: "text";
+  text: string;
+}
 export interface WsProfileMessage {
-  type: 'profile';
+  type: "profile";
   profile: {
     name: string;
     age: number;
@@ -197,6 +201,7 @@ export interface RecentStory {
   title: string;
   summary: string;
   thumbnailBase64?: string;
+  thumbnailUrl?: string; // R2 API
   themes: string[];
   factsCount: number;
   completedAt: string; // ISO date string

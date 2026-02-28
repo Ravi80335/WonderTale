@@ -17,12 +17,14 @@ Phase 4 additions:
 
 import asyncio
 
+import uuid
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from agents.story import story_agent
-from sessions.context import current_session_id
+from db import get_db, crud
+from sessions.context import current_session_id, current_user_id, current_story_id
 from sessions.media_queue import push
 from tools.illustration_tool import generate_and_queue_illustration
 from tools.choices_tool import generate_story_choices
@@ -120,11 +122,55 @@ async def generate_story(
     await runner.close()
     print(f"[Story] ✅ Done — {len(response_text)} chars")
 
-    # ── Phase 3: Launch background multimodal tasks ─────────────────────
+    # ── Phase 3: Launch background multimodal tasks + DB Persistence ──
     media_session_id = current_session_id.get()
-    if media_session_id and response_text:
+    active_user_id = current_user_id.get()
+    segments = []
+    total = 0
+    story_uuid = None
+    
+    if response_text:
         segments = _split_segments(response_text)
         total = len(segments)
+        
+        # ── Persist Story + Segments to Database ──
+        if active_user_id:
+            story_uuid = uuid.uuid4()
+            current_story_id.set(story_uuid)
+            print(f"[Story] 💽 Saving story {story_uuid} for user {active_user_id}")
+            async with get_db() as db:
+                if db is not None:
+                    # Parse facts count roughly from research_facts
+                    facts_count = len([line for line in research_facts.split('\n') if line.strip().startswith('-')])
+                    # Parse themes roughly from interests (just top 2 for now, matching frontend fallback)
+                    themes = [t.strip() for t in interests.split(',') if t.strip()][:2]
+                    
+                    await crud.create_story(
+                        db,
+                        story_id=story_uuid,
+                        user_id=active_user_id,
+                        title=topic,
+                        summary=f"{child_name}'s adventure",
+                        themes=themes,
+                        facts_count=facts_count
+                    )
+                    await crud.save_segments(db, story_id=story_uuid, segments=segments)
+                    
+                    # Also save the research facts for the Discover panel replay
+                    if research_facts:
+                        facts_list = [line.strip().lstrip('- ') for line in research_facts.split('\n') if line.strip().startswith('-')]
+                        if facts_list:
+                            await crud.save_research(
+                                db,
+                                story_id=story_uuid,
+                                topic=topic,
+                                facts=facts_list,
+                            )
+                            
+        else:
+            print("[Story] ⚠️  No user_id in context — skipping DB persistence")
+
+    if media_session_id and response_text:
         print(f"[Story] 🎨 Launching {total} illustration tasks + accessibility text")
 
         # Push accessibility text segments immediately (no API cost)
@@ -142,6 +188,8 @@ async def generate_story(
                     segment_text=seg,
                     segment_index=i,
                     total_segments=total,
+                    user_id=active_user_id,
+                    story_id=str(story_uuid) if story_uuid else None,
                 )
             )
 
@@ -153,6 +201,7 @@ async def generate_story(
                 child_name=child_name,
                 child_age=child_age,
                 session_id=media_session_id,
+                story_id=str(story_uuid) if story_uuid else None,
             )
         )
 
@@ -164,6 +213,7 @@ async def generate_story(
                 child_name=child_name,
                 child_age=child_age,
                 session_id=media_session_id,
+                story_id=str(story_uuid) if story_uuid else None,
             )
         )
     else:

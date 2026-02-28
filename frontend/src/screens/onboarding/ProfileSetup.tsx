@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import LottiePlayer from "../../components/LottiePlayer";
 import StarField from "../../components/StarField";
-import { useApp } from "../../context/AppContext";
+import { useAuth } from "../../context/AuthContext";
 import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 import mascotIdleLookAroundUrl from "../../assets/lottie/mascot_idle_look_around.lottie?url";
 
@@ -37,7 +37,7 @@ interface ProfileSetupProps {
 }
 
 export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
-  const { profile, updateProfile } = useApp();
+  const { profile, updateProfile, signup } = useAuth();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [name, setName] = useState(profile.name);
   const [age, setAge] = useState<number>(profile.age);
@@ -66,7 +66,12 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
       setStep(2);
     } else {
       if (interests.length === 0) return;
-      updateProfile({ interests });
+
+      // Officially create user on backend using the proper Authentication layer
+      signup({ name: name.trim(), age, interests });
+
+      // Sync local React state
+      updateProfile({ name: name.trim(), age, interests });
       onComplete();
     }
   };

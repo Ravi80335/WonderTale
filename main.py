@@ -2,6 +2,7 @@
 WonderTale — Application Entry Point
 """
 
+from contextlib import asynccontextmanager
 import logging
 import os
 
@@ -29,8 +30,22 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from routes.health import router as health_router
 from routes.websocket import router as ws_router
+from routes.profiles import router as profiles_router
+from routes.stories import router as stories_router
+import db
 
-app = FastAPI(title="WonderTale Server", version="0.2.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    logger.info("Initializing database...")
+    await db.init()
+    yield
+    # Shutdown
+    logger.info("Disposing database...")
+    await db.close()
+
+app = FastAPI(title="WonderTale Server", version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -42,7 +57,8 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(ws_router)
-
+app.include_router(profiles_router)
+app.include_router(stories_router)
 
 if __name__ == "__main__":
     import uvicorn

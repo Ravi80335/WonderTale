@@ -56,5 +56,6 @@ quiz_agent = Agent(
     instruction=QUIZ_SYSTEM_INSTRUCTION,
     generate_content_config=types.GenerateContentConfig(
         temperature=0.4,  # Lower temp for factual accuracy
+        response_mime_type="application/json",
     ),
 )

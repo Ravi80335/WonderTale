@@ -16,8 +16,40 @@ Usage:
   session_id = current_session_id.get()
 """
 
+from typing import Any, Callable
 import contextvars
+import uuid
 
 current_session_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "current_session_id", default=None
 )
+
+current_user_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "current_user_id", default=None
+)
+
+current_story_id: contextvars.ContextVar[uuid.UUID | None] = contextvars.ContextVar(
+    "current_story_id", default=None
+)
+
+async def inject_session_context(
+    func: Callable[..., Any],
+    session_id: str,
+    user_id: str | None = None,
+    story_id: uuid.UUID | None = None,
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
+    """
+    Wrap a tool function call to ensure contextvars are available.
+    `media_queue.py` depends on `current_session_id.get()` to find the right queue.
+    """
+    token_sess = current_session_id.set(session_id)
+    token_user = current_user_id.set(user_id)
+    token_story = current_story_id.set(story_id)
+    try:
+        return await func(*args, **kwargs)
+    finally:
+        current_session_id.reset(token_sess)
+        current_user_id.reset(token_user)
+        current_story_id.reset(token_story)

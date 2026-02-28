@@ -6,16 +6,10 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
-import type { AppScreen, ChildProfile, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion } from '../types';
-import {
-  loadProfile,
-  saveProfile,
-  loadStories,
-  saveStory,
-  hasOnboarded,
-  markOnboarded,
-  DEFAULT_PROFILE,
-} from '../lib/storage';
+import type { AppScreen, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion } from "../types";
+import { hasOnboarded, markOnboarded } from "../lib/storage";
+import { listStories } from "../lib/api";
+import { useAuth } from "./AuthContext";
 
 // ─────────────────────────────────
 // Context Shape
@@ -26,17 +20,19 @@ interface AppContextValue {
   screen: AppScreen;
   setScreen: (screen: AppScreen) => void;
 
-  // Onboarding
+  // Onboarding & Transitions
   isFirstLaunch: boolean;
   completeOnboarding: () => void;
   triggerCurtain: boolean;
+  curtainTarget: AppScreen | null;
+  performCurtainTransition: (target: AppScreen) => void;
+  resetCurtain: () => void;
 
   // Child Profile
-  profile: ChildProfile;
-  updateProfile: (partial: Partial<ChildProfile>) => void;
+  // Now managed by AuthContext
 
   // Accessibility (shorthand applied to <html> classes)
-  applyAccessibilityClasses: () => void;
+  // Now managed by AuthContext
 
   // Story Session
   currentStoryTopic: string;
@@ -60,7 +56,9 @@ interface AppContextValue {
 
   // Recent Stories (library)
   recentStories: RecentStory[];
-  addStory: (story: RecentStory) => void;
+  updateStories: (stories: RecentStory[]) => void;
+  librarySlideDirection: "left" | "right";
+  setLibrarySlideDirection: (dir: "left" | "right") => void;
 }
 
 // ─────────────────────────────────
@@ -74,53 +72,55 @@ const AppContext = createContext<AppContextValue | null>(null);
 // ─────────────────────────────────
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [screen, setScreen] = useState<AppScreen>('SPLASH');
+  const [screen, setScreen] = useState<AppScreen>("SPLASH");
   const [isFirstLaunch] = useState<boolean>(!hasOnboarded());
-  const [profile, setProfile] = useState<ChildProfile>(loadProfile() ?? DEFAULT_PROFILE);
-  const [currentStoryTopic, setCurrentStoryTopic] = useState('');
+  const [currentStoryTopic, setCurrentStoryTopic] = useState("");
   const [currentIllustrationUrl, setCurrentIllustrationUrl] = useState<string | null>(null);
-  const [storyBookState, setStoryBookState] = useState<StoryBookSubState>('NARRATING');
+  const [storyBookState, setStoryBookState] = useState<StoryBookSubState>("NARRATING");
   const [currentResearchFact, setCurrentResearchFact] = useState<string | null>(null);
   const [storySegments, setStorySegments] = useState<string[]>([]);
   const [storyChoices, setStoryChoices] = useState<StoryChoiceOption[] | null>(null);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[] | null>(null);
-  const [recentStories, setRecentStories] = useState<RecentStory[]>(loadStories());
+  const [recentStories, setRecentStories] = useState<RecentStory[]>([]);
   const [triggerCurtain, setTriggerCurtain] = useState(false);
+  const [curtainTarget, setCurtainTarget] = useState<AppScreen | null>(null);
+  const [librarySlideDirection, setLibrarySlideDirection] = useState<"left" | "right">("right");
+
+  const { userId } = useAuth();
 
   console.log("screen: ", screen);
 
-  // Sync accessibility classes to <html> on profile change
-  const applyAccessibilityClasses = useCallback(() => {
-    const html = document.documentElement;
-    if (profile.accessibility.dyslexiaMode) {
-      html.classList.add('dyslexia-mode');
-    } else {
-      html.classList.remove('dyslexia-mode');
-    }
-  }, [profile.accessibility.dyslexiaMode]);
-
+  // Initial load from API
   useEffect(() => {
-    applyAccessibilityClasses();
-  }, [applyAccessibilityClasses]);
+    if (!userId || isFirstLaunch) return;
+    const initData = async () => {
+      try {
+        const apiStories = await listStories(userId);
+        if (apiStories && apiStories.length > 0) setRecentStories(apiStories);
+      } catch (err) {
+        console.error("Failed to load initial data from API", err);
+      }
+    };
+    initData();
+  }, [userId, isFirstLaunch]);
 
-  const updateProfile = useCallback((partial: Partial<ChildProfile>) => {
-    setProfile((prev) => {
-      const updated = { ...prev, ...partial };
-      saveProfile(updated);
-      return updated;
-    });
+  const performCurtainTransition = useCallback((target: AppScreen) => {
+    setCurtainTarget(target);
+    setTriggerCurtain(true);
+  }, []);
+
+  const resetCurtain = useCallback(() => {
+    setTriggerCurtain(false);
+    setCurtainTarget(null);
   }, []);
 
   const completeOnboarding = useCallback(() => {
     markOnboarded();
-    setTriggerCurtain(true);
-    // The actual setScreen('HOME') is now handled by the CurtainTransition in App.tsx
-    // after the doors close part-way through the animation.
-  }, []);
+    performCurtainTransition("HOME");
+  }, [performCurtainTransition]);
 
-  const addStory = useCallback((story: RecentStory) => {
-    saveStory(story);
-    setRecentStories(loadStories());
+  const updateStories = useCallback((stories: RecentStory[]) => {
+    setRecentStories(stories);
   }, []);
 
   return (
@@ -131,9 +131,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isFirstLaunch,
         completeOnboarding,
         triggerCurtain,
-        profile,
-        updateProfile,
-        applyAccessibilityClasses,
+        curtainTarget,
+        performCurtainTransition,
+        resetCurtain,
         currentStoryTopic,
         setCurrentStoryTopic,
         currentIllustrationUrl,
@@ -149,7 +149,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         quizQuestions,
         setQuizQuestions,
         recentStories,
-        addStory,
+        updateStories,
+        librarySlideDirection,
+        setLibrarySlideDirection,
       }}
     >
       {children}

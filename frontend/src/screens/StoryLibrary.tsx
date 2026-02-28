@@ -4,19 +4,55 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
+import { useAuth } from "../context/AuthContext";
+import { getStoryDetails } from "../lib/api";
 import StarField from "../components/StarField";
 import ConstellationCanvas from "../components/ConstellationCanvas";
 import ParentGate from "./ParentGate";
 import type { RecentStory } from "../types";
 
 export default function StoryLibrary() {
-  const { recentStories, setScreen, setCurrentStoryTopic, profile } = useApp();
+  const {
+    recentStories,
+    setScreen,
+    setCurrentStoryTopic,
+    setStorySegments,
+    setStoryChoices,
+    setQuizQuestions,
+    setCurrentResearchFact,
+    setCurrentIllustrationUrl,
+  } = useApp();
+  const { profile, userId } = useAuth();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
   const [showParentGate, setShowParentGate] = useState(false);
+  const [loadingStoryId, setLoadingStoryId] = useState<string | null>(null);
 
-  const handleReplay = (story: RecentStory) => {
-    setCurrentStoryTopic(story.title);
-    setScreen("LIVING_STORYBOOK");
+  const handleReplay = async (story: RecentStory) => {
+    if (!userId || !story.id) return;
+
+    setLoadingStoryId(story.id);
+    try {
+      const details = await getStoryDetails(userId, story.id);
+
+      // Hydrate the AppContext so LivingStorybookScreen can just replay it
+      setStorySegments(details.segments);
+      setStoryChoices(details.choices.length > 0 ? details.choices : null);
+      setQuizQuestions(details.quiz.length > 0 ? details.quiz : null);
+
+      // We seed the research panel with the first fact from the research block if available
+      setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
+
+      // Seed first illustration
+      setCurrentIllustrationUrl(details.illustrations?.[0] || story.thumbnailUrl || null);
+
+      setCurrentStoryTopic(story.title);
+      setScreen("LIVING_STORYBOOK");
+    } catch (e) {
+      console.error("Failed to load full story details", e);
+      // Fallback is to not navigate if we fail to fetch
+    } finally {
+      if (loadingStoryId === story.id) setLoadingStoryId(null);
+    }
   };
 
   const handleHome = () => setScreen("HOME");
@@ -199,16 +235,18 @@ export default function StoryLibrary() {
                   height: 76,
                   borderRadius: "var(--wt-radius-md)",
                   flexShrink: 0,
-                  background: selectedStory.thumbnailBase64
-                    ? `url(data:image/png;base64,${selectedStory.thumbnailBase64}) center/cover`
-                    : "var(--wt-gradient-dusk)",
+                  background: selectedStory.thumbnailUrl
+                    ? `url(${selectedStory.thumbnailUrl}) center/cover`
+                    : selectedStory.thumbnailBase64
+                      ? `url(data:image/png;base64,${selectedStory.thumbnailBase64}) center/cover`
+                      : "var(--wt-gradient-dusk)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   boxShadow: "0 4px 12px rgba(0,0,0,0.5)",
                 }}
               >
-                {!selectedStory.thumbnailBase64 && <span style={{ fontSize: 28 }}>✨</span>}
+                {!(selectedStory.thumbnailUrl || selectedStory.thumbnailBase64) && <span style={{ fontSize: 28 }}>✨</span>}
               </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -254,46 +292,79 @@ export default function StoryLibrary() {
               </div>
             </div>
 
-            {/* Actions */}
-            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-              <button
-                onClick={() => handleReplay(selectedStory)}
-                style={{
-                  flex: 1,
-                  height: 44,
-                  borderRadius: "var(--wt-radius-md)",
-                  background: "var(--wt-accent-periwinkle)",
-                  color: "var(--wt-text-on-accent)",
-                  fontFamily: "var(--wt-font-primary)",
-                  fontSize: 14,
-                  fontWeight: 700,
-                  border: "none",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                }}
-              >
-                ▶ Replay
-              </button>
-              <button
-                style={{
-                  flex: 1,
-                  height: 44,
-                  borderRadius: "var(--wt-radius-md)",
-                  background: "transparent",
-                  color: "var(--wt-text-primary)",
-                  fontFamily: "var(--wt-font-primary)",
-                  fontSize: 14,
-                  fontWeight: 500,
-                  border: "1px solid rgba(255,248,240,0.18)",
-                  cursor: "pointer",
-                }}
-              >
-                Share
-              </button>
-            </div>
+            {/* Expanded details */}
+            <motion.div
+              layout
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              style={{
+                marginTop: 16,
+                paddingTop: 16,
+                borderTop: "1px solid rgba(255,255,255,0.1)",
+              }}
+            >
+              <p style={{ fontSize: 13, color: "var(--wt-text-muted)", lineHeight: 1.5, marginBottom: 16 }}>
+                {selectedStory.summary || "A wonderful adventure waiting to be revisited."}
+              </p>
+
+              {/* Quick Stats Grid */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
+                <div style={{ background: "rgba(0,0,0,0.2)", padding: 10, borderRadius: 8 }}>
+                  <div style={{ fontSize: 10, color: "var(--wt-accent-amber)", textTransform: "uppercase", marginBottom: 2 }}>Facts Learned</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "rgba(255,255,255,0.9)" }}>{selectedStory.factsCount || 0}</div>
+                </div>
+                <div style={{ background: "rgba(0,0,0,0.2)", padding: 10, borderRadius: 8 }}>
+                  <div style={{ fontSize: 10, color: "var(--wt-accent-amber)", textTransform: "uppercase", marginBottom: 2 }}>Top Theme</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: "rgba(255,255,255,0.9)" }}>
+                    {selectedStory.themes && selectedStory.themes[0] ? selectedStory.themes[0] : "Adventure"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={() => handleReplay(selectedStory)}
+                  disabled={loadingStoryId === selectedStory.id}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: "12px",
+                    background: "var(--wt-accent-crimson)",
+                    color: "#fff",
+                    fontFamily: "var(--wt-font-primary)",
+                    fontSize: 14,
+                    fontWeight: 700,
+                    border: "none",
+                    cursor: loadingStoryId === selectedStory.id ? "default" : "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    opacity: loadingStoryId === selectedStory.id ? 0.7 : 1,
+                  }}
+                >
+                  {loadingStoryId === selectedStory.id ? "Loading..." : "Replay Story"}
+                </button>
+                <button
+                  onClick={() => setShowParentGate(true)}
+                  style={{
+                    flex: 1,
+                    height: 44,
+                    borderRadius: "12px",
+                    background: "transparent",
+                    color: "var(--wt-text-primary)",
+                    fontFamily: "var(--wt-font-primary)",
+                    fontSize: 14,
+                    fontWeight: 500,
+                    border: "1px solid rgba(255,248,240,0.18)",
+                    cursor: "pointer",
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

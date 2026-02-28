@@ -2,7 +2,11 @@
 
 const USER_ID_KEY = 'wt_user_id';
 
-export function getUserId(): string {
+export function getUserId(): string | null {
+  return localStorage.getItem(USER_ID_KEY);
+}
+
+export function initUserId(): string {
   let id = localStorage.getItem(USER_ID_KEY);
   if (!id) {
     id = crypto.randomUUID();

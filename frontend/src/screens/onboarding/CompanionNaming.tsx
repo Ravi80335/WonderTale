@@ -6,11 +6,11 @@ import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import StarField from '../../components/StarField';
 import LottiePlayer from '../../components/LottiePlayer';
-import { useApp } from '../../context/AppContext';
-import mascotJoyUrl from '../../assets/lottie/mascot_joy.lottie?url';
-import mascotIdleLookAroundUrl from '../../assets/lottie/mascot_idle_look_around.lottie?url';
+import { useAuth } from "../../context/AuthContext";
+import mascotJoyUrl from "../../assets/lottie/mascot_joy.lottie?url";
+import mascotIdleLookAroundUrl from "../../assets/lottie/mascot_idle_look_around.lottie?url";
 
-const NAME_SUGGESTIONS = ['Spark', 'Luna', 'Cosmo', 'Fable'] as const;
+const NAME_SUGGESTIONS = ["Spark", "Luna", "Cosmo", "Fable"] as const;
 
 const LINE_1 = "I'm your storytelling friend!";
 const LINE_2 = "You can call me Spark, or give me any name you like!";
@@ -22,14 +22,14 @@ interface CompanionNamingProps {
 }
 
 export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
-  const { updateProfile } = useApp();
-  const [selected, setSelected] = useState<string>('Spark');
-  const [custom, setCustom] = useState('');
-  const [phase, setPhase] = useState<'joy' | 'content'>('joy');
+  const { updateProfile } = useAuth();
+  const [selected, setSelected] = useState<string>("Spark");
+  const [custom, setCustom] = useState("");
+  const [phase, setPhase] = useState<"joy" | "content">("joy");
 
   // Typing state
-  const [typedLine1, setTypedLine1] = useState('');
-  const [typedLine2, setTypedLine2] = useState('');
+  const [typedLine1, setTypedLine1] = useState("");
+  const [typedLine2, setTypedLine2] = useState("");
   const [buttonsReady, setButtonsReady] = useState(false);
 
   const finalName = custom.trim() || selected;
@@ -41,10 +41,10 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
 
   // Start typewriter when content phase begins
   useEffect(() => {
-    if (phase !== 'content') return;
+    if (phase !== "content") return;
 
-    setTypedLine1('');
-    setTypedLine2('');
+    setTypedLine1("");
+    setTypedLine2("");
     setButtonsReady(false);
 
     // Declare in outer scope so cleanup can reach them via closure
@@ -81,12 +81,12 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
   }, [phase]);
 
   return (
-    <div style={{ position: 'absolute', inset: 0, background: 'transparent', overflow: 'hidden' }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent", overflow: "hidden" }}>
       <StarField count={40} />
 
       {/* ── Joy entrance — mascot bursts in center, plays once ── */}
       <AnimatePresence>
-        {phase === 'joy' && (
+        {phase === "joy" && (
           <motion.div
             key="joy-stage"
             initial={{ opacity: 0, scale: 0.3, y: 80 }}
@@ -94,8 +94,11 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
             exit={{ opacity: 0, y: "-33vh", scale: 0.67, transition: { duration: 0.55, ease: [0.25, 0.46, 0.45, 0.94] } }}
             transition={{ duration: 0.65, ease: [0.34, 1.56, 0.64, 1] }}
             style={{
-              position: 'absolute', inset: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
               zIndex: 5,
             }}
           >
@@ -104,7 +107,7 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
               loop={false}
               autoplay
               segment={[0, 60]}
-              onComplete={() => setPhase('content')}
+              onComplete={() => setPhase("content")}
               style={{ width: 300, height: 300 }}
             />
           </motion.div>
@@ -112,63 +115,73 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
       </AnimatePresence>
 
       {/* ── Content — revealed after joy ── */}
-      {phase === 'content' && (
+      {phase === "content" && (
         <div
           style={{
-            position: 'absolute', inset: 0,
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            paddingTop: 'calc(40px + env(safe-area-inset-top))',
-            paddingBottom: 'calc(32px + env(safe-area-inset-bottom))',
-            paddingLeft: 24, paddingRight: 24,
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            paddingTop: "calc(40px + env(safe-area-inset-top))",
+            paddingBottom: "calc(32px + env(safe-area-inset-bottom))",
+            paddingLeft: 24,
+            paddingRight: 24,
           }}
         >
           {/* Idle mascot floats in from top */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.38, duration: 0.3, ease: "easeIn" }}
-          >
-            <LottiePlayer
-              src={mascotIdleLookAroundUrl}
-              loop
-              autoplay
-              style={{ width: 200, height: 200 }}
-            />
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.38, duration: 0.3, ease: "easeIn" }}>
+            <LottiePlayer src={mascotIdleLookAroundUrl} loop autoplay style={{ width: 200, height: 200 }} />
           </motion.div>
 
           {/* Typewriter text — reserve space so layout is stable */}
           <div
             style={{
-              textAlign: 'center', marginTop: 16, marginBottom: 28,
-              position: 'relative', zIndex: 1,
+              textAlign: "center",
+              marginTop: 16,
+              marginBottom: 28,
+              position: "relative",
+              zIndex: 1,
               minHeight: 88, // reserves space for both lines
             }}
           >
-            <p style={{
-              fontFamily: 'var(--wt-font-primary)', fontSize: 22, fontWeight: 600,
-              color: 'var(--wt-text-primary)', marginBottom: 8, minHeight: '1.4em',
-            }}>
+            <p
+              style={{
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 22,
+                fontWeight: 600,
+                color: "var(--wt-text-primary)",
+                marginBottom: 8,
+                minHeight: "1.4em",
+              }}
+            >
               {typedLine1}
-              {typedLine1.length > 0 && typedLine1.length < LINE_1.length && (
-                <span style={{ opacity: 0.7, animation: 'none' }}>|</span>
-              )}
+              {typedLine1.length > 0 && typedLine1.length < LINE_1.length && <span style={{ opacity: 0.7, animation: "none" }}>|</span>}
             </p>
-            <p style={{
-              fontFamily: 'var(--wt-font-primary)', fontSize: 18,
-              color: 'var(--wt-text-secondary)', lineHeight: 1.55, minHeight: '1.55em',
-            }}>
+            <p
+              style={{
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 18,
+                color: "var(--wt-text-secondary)",
+                lineHeight: 1.55,
+                minHeight: "1.55em",
+              }}
+            >
               {typedLine2}
-              {typedLine1.length >= LINE_1.length && typedLine2.length < LINE_2.length && (
-                <span style={{ opacity: 0.7 }}>|</span>
-              )}
+              {typedLine1.length >= LINE_1.length && typedLine2.length < LINE_2.length && <span style={{ opacity: 0.7 }}>|</span>}
             </p>
           </div>
 
           {/* Name suggestion cards — stagger in after typing, 200ms apart */}
           <div
             style={{
-              display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12,
-              width: '100%', maxWidth: 320, position: 'relative', zIndex: 1,
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 12,
+              width: "100%",
+              maxWidth: 320,
+              position: "relative",
+              zIndex: 1,
             }}
           >
             {NAME_SUGGESTIONS.map((n, idx) => {
@@ -181,20 +194,25 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
                   transition={{ delay: idx * 0.2, duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
                 >
                   <button
-                    onClick={() => { setSelected(n); setCustom(''); }}
+                    onClick={() => {
+                      setSelected(n);
+                      setCustom("");
+                    }}
                     style={{
-                      width: '100%', height: 56,
-                      borderRadius: 'var(--wt-radius-md)',
-                      background: 'var(--wt-bg-surface)',
-                      color: 'var(--wt-text-primary)',
-                      fontFamily: 'var(--wt-font-primary)',
-                      fontSize: 17, fontWeight: 600,
-                      border: isSelected ? '2px solid var(--wt-accent-gold)' : '1px solid rgba(255,248,240,0.1)',
-                      cursor: 'pointer',
-                      boxShadow: isSelected ? 'var(--wt-glow-gold)' : 'none',
+                      width: "100%",
+                      height: 56,
+                      borderRadius: "var(--wt-radius-md)",
+                      background: "var(--wt-bg-surface)",
+                      color: "var(--wt-text-primary)",
+                      fontFamily: "var(--wt-font-primary)",
+                      fontSize: 17,
+                      fontWeight: 600,
+                      border: isSelected ? "2px solid var(--wt-accent-gold)" : "1px solid rgba(255,248,240,0.1)",
+                      cursor: "pointer",
+                      boxShadow: isSelected ? "var(--wt-glow-gold)" : "none",
                       opacity: !isSelected && custom.trim() ? 0.5 : 1,
-                      transform: isSelected ? 'scale(1.04)' : 'scale(1)',
-                      transition: 'all 300ms var(--wt-ease-bounce)',
+                      transform: isSelected ? "scale(1.04)" : "scale(1)",
+                      transition: "all 300ms var(--wt-ease-bounce)",
                     }}
                   >
                     {n}
@@ -209,7 +227,7 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={buttonsReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
             transition={{ delay: 4 * 0.2, duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
-            style={{ width: '100%', maxWidth: 320, marginTop: 14, position: 'relative', zIndex: 1 }}
+            style={{ width: "100%", maxWidth: 320, marginTop: 14, position: "relative", zIndex: 1 }}
           >
             <input
               type="text"
@@ -218,16 +236,16 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
               placeholder="Or type a name…"
               maxLength={20}
               style={{
-                width: '100%',
-                background: 'var(--wt-bg-surface)',
-                border: '1px solid rgba(255,248,240,0.12)',
-                borderRadius: 'var(--wt-radius-md)',
-                padding: '12px 16px',
-                fontFamily: 'var(--wt-font-primary)',
+                width: "100%",
+                background: "var(--wt-bg-surface)",
+                border: "1px solid rgba(255,248,240,0.12)",
+                borderRadius: "var(--wt-radius-md)",
+                padding: "12px 16px",
+                fontFamily: "var(--wt-font-primary)",
                 fontSize: 16,
-                color: 'var(--wt-text-primary)',
-                outline: 'none',
-                boxSizing: 'border-box',
+                color: "var(--wt-text-primary)",
+                outline: "none",
+                boxSizing: "border-box",
               }}
             />
           </motion.div>
@@ -239,18 +257,21 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
             transition={{ delay: 5 * 0.2, duration: 0.45, ease: [0.25, 0.46, 0.45, 0.94] }}
             onClick={handleStart}
             style={{
-              marginTop: 'auto',
-              width: '100%',
+              marginTop: "auto",
+              width: "100%",
               maxWidth: 320,
               height: 75,
-              background: 'var(--wt-accent-gold)',
-              color: 'var(--wt-text-on-accent)',
-              fontFamily: 'var(--wt-font-primary)',
-              fontSize: 20, fontWeight: 600,
-              borderRadius: 'var(--wt-radius-lg)',
-              border: 'none', cursor: 'pointer',
-              boxShadow: '0 0 24px rgba(255,209,102,0.3)',
-              position: 'relative', zIndex: 1,
+              background: "var(--wt-accent-gold)",
+              color: "var(--wt-text-on-accent)",
+              fontFamily: "var(--wt-font-primary)",
+              fontSize: 20,
+              fontWeight: 600,
+              borderRadius: "var(--wt-radius-lg)",
+              border: "none",
+              cursor: "pointer",
+              boxShadow: "0 0 24px rgba(255,209,102,0.3)",
+              position: "relative",
+              zIndex: 1,
             }}
           >
             Start My First Story! ✦

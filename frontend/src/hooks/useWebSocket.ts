@@ -1,10 +1,10 @@
 // hooks/useWebSocket.ts — WS connection to backend (Spec §README WebSocket Protocol)
 
 import { useRef, useState, useCallback } from 'react';
-import { getUserId } from '../lib/auth';
-import type { WsServerMessage, WsClientMessage } from '../types';
+import { useAuth } from "../context/AuthContext";
+import type { WsServerMessage, WsClientMessage } from "../types";
 
-const WS_URL = 'ws://localhost:8000/ws/session';
+const WS_URL = "ws://localhost:8000/ws/session";
 
 export interface UseWebSocketOptions {
   onAudioData?: (pcm: ArrayBuffer) => void;
@@ -13,10 +13,10 @@ export interface UseWebSocketOptions {
 
 export interface WebSocketHook {
   isConnected: boolean;
-  connect: (resumeToken?: string, mode?: 'audio' | 'text') => void;
+  connect: (resumeToken?: string, mode?: "audio" | "text") => void;
   disconnect: () => void;
   sendText: (text: string) => void;
-  sendProfile: (profile: WsClientMessage & { type: 'profile' }) => void;
+  sendProfile: (profile: WsClientMessage & { type: "profile" }) => void;
   sendAudio: (pcmChunk: ArrayBuffer) => void;
   isThinking: boolean;
   isAgentSpeaking: boolean;
@@ -30,73 +30,77 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
   onAudioDataRef.current = options?.onAudioData;
   onMessageRef.current = options?.onMessage;
 
+  const { userId } = useAuth();
+
   const [isConnected, setIsConnected] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
 
-  const connect = useCallback((resumeToken?: string, mode?: 'audio' | 'text') => {
-    const state = wsRef.current?.readyState;
-    if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+  const connect = useCallback(
+    (resumeToken?: string, mode?: "audio" | "text") => {
+      const state = wsRef.current?.readyState;
+      if (state === WebSocket.OPEN || state === WebSocket.CONNECTING || !userId) return;
 
-    const userId = getUserId();
-    let url = `${WS_URL}?user_id=${userId}`;
-    if (resumeToken) url += `&resume_token=${encodeURIComponent(resumeToken)}`;
-    if (mode) url += `&mode=${mode}`;
+      let url = `${WS_URL}?user_id=${userId}`;
+      if (resumeToken) url += `&resume_token=${encodeURIComponent(resumeToken)}`;
+      if (mode) url += `&mode=${mode}`;
 
-    const ws = new WebSocket(url);
-    ws.binaryType = 'arraybuffer';
+      const ws = new WebSocket(url);
+      ws.binaryType = "arraybuffer";
 
-    ws.onopen = () => {
-      setIsConnected(true);
-    };
+      ws.onopen = () => {
+        setIsConnected(true);
+      };
 
-    ws.onclose = () => {
-      setIsConnected(false);
-      setIsThinking(false);
-      setIsAgentSpeaking(false);
-      wsRef.current = null;
-    };
+      ws.onclose = () => {
+        setIsConnected(false);
+        setIsThinking(false);
+        setIsAgentSpeaking(false);
+        wsRef.current = null;
+      };
 
-    ws.onerror = () => {
-      setIsConnected(false);
-    };
+      ws.onerror = () => {
+        setIsConnected(false);
+      };
 
-    ws.onmessage = (event) => {
-      if (event.data instanceof ArrayBuffer) {
-        // Binary = PCM audio (24kHz, 16-bit, mono) — pipe to audio playback
-        setIsAgentSpeaking(true);
-        onAudioDataRef.current?.(event.data);
-        return;
-      }
-      try {
-        const msg = JSON.parse(event.data as string) as WsServerMessage;
-
-        // Update derived state
-        switch (msg.type) {
-          case 'thinking':
-          case 'tool_call':
-            setIsThinking(true);
-            break;
-          case 'tool_result':
-            setIsThinking(false);
-            break;
-          case 'turn_complete':
-            setIsThinking(false);
-            setIsAgentSpeaking(false);
-            break;
-          case 'interrupted':
-            setIsAgentSpeaking(false);
-            break;
+      ws.onmessage = (event) => {
+        if (event.data instanceof ArrayBuffer) {
+          // Binary = PCM audio (24kHz, 16-bit, mono) — pipe to audio playback
+          setIsAgentSpeaking(true);
+          onAudioDataRef.current?.(event.data);
+          return;
         }
+        try {
+          const msg = JSON.parse(event.data as string) as WsServerMessage;
 
-        onMessageRef.current?.(msg);
-      } catch {
-        // ignore non-JSON messages
-      }
-    };
+          // Update derived state
+          switch (msg.type) {
+            case "thinking":
+            case "tool_call":
+              setIsThinking(true);
+              break;
+            case "tool_result":
+              setIsThinking(false);
+              break;
+            case "turn_complete":
+              setIsThinking(false);
+              setIsAgentSpeaking(false);
+              break;
+            case "interrupted":
+              setIsAgentSpeaking(false);
+              break;
+          }
 
-    wsRef.current = ws;
-  }, []);
+          onMessageRef.current?.(msg);
+        } catch {
+          // ignore non-JSON messages
+        }
+      };
+
+      wsRef.current = ws;
+    },
+    [userId],
+  );
 
   const disconnect = useCallback(() => {
     wsRef.current?.close();
@@ -108,12 +112,12 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
 
   const sendText = useCallback((text: string) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      const msg: WsClientMessage = { type: 'text', text };
+      const msg: WsClientMessage = { type: "text", text };
       wsRef.current.send(JSON.stringify(msg));
     }
   }, []);
 
-  const sendProfile = useCallback((profile: WsClientMessage & { type: 'profile' }) => {
+  const sendProfile = useCallback((profile: WsClientMessage & { type: "profile" }) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(profile));
     }
