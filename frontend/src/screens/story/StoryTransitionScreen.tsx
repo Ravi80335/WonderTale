@@ -129,6 +129,7 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
   const [showCursor, _setShowCursor] = useState(false);
   const [companionOut,        setCompanionOut]        = useState(false);
 
+  // Animation timers — advance to LivingStorybookScreen when sequence completes
   useEffect(() => {
     const timers = [
       setTimeout(() => setCompanionOut(true),       T.FLASH_START),
@@ -138,7 +139,8 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
       setTimeout(() => onComplete(),                 T.DONE),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [onComplete]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Canvas animation ───────────────────────────────────────────────────────
   useEffect(() => {

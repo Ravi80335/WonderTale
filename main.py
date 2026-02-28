@@ -2,9 +2,27 @@
 WonderTale — Application Entry Point
 """
 
+import logging
+import os
+
 from dotenv import load_dotenv
 
 load_dotenv()  # Must run before any project imports (agent.py reads env vars at module level)
+
+# ── Logging ──────────────────────────────────────────────────────────────────
+# Set LOG_LEVEL=DEBUG env var for verbose output (default: INFO).
+_LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+logging.basicConfig(
+    level=getattr(logging, _LOG_LEVEL, logging.INFO),
+    format="%(asctime)s [%(levelname)-8s] %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+# Silence noisy third-party libraries
+for _noisy in ("httpx", "httpcore", "google", "urllib3"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+
+logger = logging.getLogger(__name__)
+logger.info("WonderTale server starting [log_level=%s]", _LOG_LEVEL)
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

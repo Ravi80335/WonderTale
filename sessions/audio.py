@@ -12,6 +12,7 @@ Phase 3 additions:
 
 import asyncio
 import json
+import logging
 import traceback
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -24,6 +25,8 @@ from core import audio_runner
 from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
+
+logger = logging.getLogger(__name__)
 
 
 async def audio_mode_session(
@@ -48,7 +51,7 @@ async def audio_mode_session(
                 handle=resume_token,
             ),
         )
-        print(f"[Audio] Resuming session with token: {resume_token[:20]}...")
+        logger.info("Resuming audio session [token=%s...]", resume_token[:20])
 
     live_queue = LiveRequestQueue()
 
@@ -83,10 +86,9 @@ async def audio_mode_session(
                         apply_profile(session, msg, live_queue)
 
         except WebSocketDisconnect:
-            print("[Audio] Client disconnected (upstream)")
+            logger.info("Client disconnected (upstream)")
         except Exception as e:
-            print(f"[Audio] Upstream error: {e}")
-            traceback.print_exc()
+            logger.error("Upstream error: %s\n%s", e, traceback.format_exc())
         finally:
             live_queue.close()
 
@@ -130,10 +132,9 @@ async def audio_mode_session(
                         })
 
         except WebSocketDisconnect:
-            print("[Audio] Client disconnected (downstream)")
+            logger.info("Client disconnected (downstream)")
         except Exception as e:
-            print(f"[Audio] Downstream error: {e}")
-            traceback.print_exc()
+            logger.error("Downstream error: %s\n%s", e, traceback.format_exc())
             try:
                 await ws.send_json({"type": "error", "message": str(e)})
             except Exception:
@@ -160,9 +161,8 @@ async def audio_mode_session(
                 pass
 
     except Exception as e:
-        print(f"[Audio] Session error: {e}")
-        traceback.print_exc()
+        logger.error("Session error: %s\n%s", e, traceback.format_exc())
     finally:
         live_queue.close()
         destroy_queue(session.id)
-        print("[Audio] Session ended")
+        logger.info("Audio session ended [session_id=%s]", session.id)

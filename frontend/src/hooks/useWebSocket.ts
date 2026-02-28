@@ -13,7 +13,7 @@ export interface UseWebSocketOptions {
 
 export interface WebSocketHook {
   isConnected: boolean;
-  connect: (resumeToken?: string) => void;
+  connect: (resumeToken?: string, mode?: 'audio' | 'text') => void;
   disconnect: () => void;
   sendText: (text: string) => void;
   sendProfile: (profile: WsClientMessage & { type: 'profile' }) => void;
@@ -34,12 +34,14 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
   const [isThinking, setIsThinking] = useState(false);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
 
-  const connect = useCallback((resumeToken?: string) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return;
+  const connect = useCallback((resumeToken?: string, mode?: 'audio' | 'text') => {
+    const state = wsRef.current?.readyState;
+    if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
 
     const userId = getUserId();
     let url = `${WS_URL}?user_id=${userId}`;
     if (resumeToken) url += `&resume_token=${encodeURIComponent(resumeToken)}`;
+    if (mode) url += `&mode=${mode}`;
 
     const ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';

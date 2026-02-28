@@ -14,6 +14,7 @@ import { WELCOME_BG_POSITION } from './screens/onboarding/OnboardingFlow';
 import CurtainTransition from './components/CurtainTransition';
 import SleepFade from './components/SleepFade';
 import SplashScreen from './components/SplashScreen';
+import { SessionProvider, useSession } from './context/SessionContext';
 
 // Screens
 import OnboardingFlow from './screens/onboarding/OnboardingFlow';
@@ -29,6 +30,7 @@ import StoryCompletionScreen from './screens/story/StoryCompletionScreen';
 
 function AppRouter() {
   const { screen, setScreen, isFirstLaunch, currentStoryTopic, setCurrentStoryTopic } = useApp();
+  const { startSession, endSession } = useSession();
   const [sleepFade, setSleepFade] = useState(false);
   const [storyTopic, setStoryTopic] = useState("");
   // Tracks the hero background pan position — driven by OnboardingFlow step changes
@@ -45,14 +47,20 @@ function AppRouter() {
     return () => clearTimeout(t);
   }, [screen, isFirstLaunch, setScreen]);
 
-  const handleStoryLaunch = (topic: string) => {
+  const handleStoryLaunch = (topic: string, mode: 'audio' | 'text' = 'audio') => {
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
-    // Go to transition screen first — it calls onComplete() after 2.6s
+    // Initiate WS session NOW — StoryTransitionScreen covers the latency.
+    // mode='audio' → Gemini Live bidi (user speaks topic in LivingStorybookScreen)
+    // mode='text'  → text-only agent (topic sent as text turn automatically)
+    startSession(topic, mode);
     setScreen("STORY_TRANSITION");
   };
 
-  const handleStoryEnd = () => setScreen("STORY_COMPLETION");
+  const handleStoryEnd = () => {
+    endSession();
+    setScreen("STORY_COMPLETION");
+  };
   const handleAnotherStory = () => setScreen("VOICE_INPUT");
   const handleSleep = () => setSleepFade(true);
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
@@ -250,7 +258,10 @@ export default function App() {
   return (
     <ThemeProvider>
       <AppProvider>
-        <AppRouter />
+        {/* SessionProvider must be inside AppProvider (needs useApp for setters) */}
+        <SessionProvider>
+          <AppRouter />
+        </SessionProvider>
       </AppProvider>
     </ThemeProvider>
   );

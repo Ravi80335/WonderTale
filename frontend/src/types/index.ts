@@ -59,8 +59,6 @@ export interface ChildProfile {
 
 export type VoiceInputState =
   | 'IDLE'
-  | 'LISTENING'
-  | 'PROCESSING'
   | 'CONFIRMING'
   | 'LAUNCHING'
   | 'SUGGESTIONS';

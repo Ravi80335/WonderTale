@@ -11,6 +11,7 @@ Phase 2: Research + Story tools wired via function calling.
 - Tools: research_topic, generate_story
 """
 
+import logging
 import os
 
 from google.adk.agents import Agent, RunConfig
@@ -19,6 +20,8 @@ from google.genai import types
 
 from tools.research_tool import research_topic
 from tools.story_tool import generate_story
+
+logger = logging.getLogger(__name__)
 
 AUDIO_MODE = os.getenv("AUDIO_MODE", "false").lower() == "true"
 
@@ -94,8 +97,8 @@ SPEECH_CONFIG = types.SpeechConfig(
 # ─── Shared tools list ──────────────────────────────────────────────
 TOOLS = [research_topic, generate_story]
 
-print(f"[Agent] Mode: {'AUDIO (run_live)' if AUDIO_MODE else 'TEXT (run_async)'}")
-print(f"[Agent] Tools: {[t.__name__ if callable(t) else t for t in TOOLS]}")
+logger.info("Agent mode: %s", "AUDIO (run_live)" if AUDIO_MODE else "TEXT (run_async)")
+logger.info("Agent tools: %s", [t.__name__ if callable(t) else str(t) for t in TOOLS])
 
 # ─── Audio Agent (run_live — native audio bidi streaming) ────────────
 root_agent = Agent(

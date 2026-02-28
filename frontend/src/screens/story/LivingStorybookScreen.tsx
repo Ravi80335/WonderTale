@@ -2,8 +2,8 @@
 // Layer stack: z1 Illustration → z5 Particles → z10 TextPanel → z12 Progress
 //              → z20 Companion → z30 Controls → z40 Interruption → z50 Choice/Discover
 //
-// Visual layers are extracted to components/story/* — this file owns session
-// lifecycle, WebSocket message handling, and state coordination only.
+// Visual layers are extracted to components/story/* — this file owns story state,
+// message handling, and UI coordination. WS/audio lifecycle lives in SessionContext.
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,9 +17,8 @@ import StoryTextPanel from "../../components/story/StoryTextPanel";
 import StoryControlsBar from "../../components/story/StoryControlsBar";
 import DiscoverPanel from "../../components/story/DiscoverPanel";
 import { useApp } from "../../context/AppContext";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useSession } from "../../context/SessionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
-import { useAudioPlayback } from "../../hooks/useAudioPlayback";
 import type { WordEmotion, AmbientScene, WsServerMessage } from "../../types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -36,10 +35,9 @@ interface Props {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
+export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const {
     currentIllustrationUrl,
-    setCurrentIllustrationUrl,
     setStoryBookState,
     currentResearchFact,
     setCurrentResearchFact,
@@ -49,8 +47,16 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
     setStoryChoices,
     quizQuestions,
     setQuizQuestions,
-    profile,
   } = useApp();
+
+  const {
+    isConnected,
+    sessionMode,
+    sendText,
+    sendAudio,
+    stopAudio,
+    setMessageHandler,
+  } = useSession();
 
   const [displayedWords, setDisplayedWords] = useState<StoryWord[]>([]);
   const [isPaused, setIsPaused] = useState(false);
@@ -67,14 +73,7 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
   const isPausedRef = useRef(false);
   isPausedRef.current = isPaused;
   const hasContentRef = useRef(false);
-  const sessionInitRef = useRef(false);
-  const resumeTokenRef = useRef<string | null>(
-    sessionStorage.getItem("wondertale_resume_token")
-  );
 
-  // ── Audio ───────────────────────────────────────────────────────────────────
-
-  const { enqueueChunk, stop: stopAudio } = useAudioPlayback();
   const { startCapture, stopCapture } = useAudioCapture();
 
   // ── WebSocket message handler ────────────────────────────────────────────────
@@ -127,10 +126,8 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
           break;
 
         case "illustration":
-          if (msg.data) {
-            setCurrentIllustrationUrl(msg.data);
-            setImageLoading(false);
-          }
+          // SessionContext already updates currentIllustrationUrl in AppContext
+          setImageLoading(false);
           break;
 
         case "accessibility_text":
@@ -159,13 +156,6 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
           setQuizQuestions(msg.questions);
           break;
 
-        case "session_resumption":
-          if (msg.token) {
-            resumeTokenRef.current = msg.token;
-            sessionStorage.setItem("wondertale_resume_token", msg.token);
-          }
-          break;
-
         case "error":
           console.error("[WonderTale WS Error]", msg.message);
           setImageLoading(false);
@@ -173,54 +163,24 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stopAudio, setCurrentIllustrationUrl, setStoryBookState, setCurrentResearchFact,
+    [stopAudio, setStoryBookState, setCurrentResearchFact,
      setStorySegments, setStoryChoices, setQuizQuestions, currentResearchFact]
   );
 
-  // ── WebSocket ────────────────────────────────────────────────────────────────
-
-  const { isConnected, connect, disconnect, sendText, sendProfile, sendAudio } =
-    useWebSocket({
-      onAudioData: enqueueChunk,
-      onMessage: handleMessage,
-    });
-
-  // ── Session init ─────────────────────────────────────────────────────────────
+  // ── Register message handler — flush buffered events from transition screen ──
+  // Runs whenever handleMessage identity changes (i.e. currentResearchFact changes).
+  // setMessageHandler only updates a ref + flushes buffer; no WS side effects.
 
   useEffect(() => {
-    if (sessionInitRef.current) return;
-    sessionInitRef.current = true;
-
-    connect(resumeTokenRef.current ?? undefined);
-
-    const profileTimer = setTimeout(() => {
-      sendProfile({
-        type: "profile",
-        profile: {
-          name: profile.name,
-          age: profile.age,
-          interests: profile.interests,
-          accessibility: profile.accessibility,
-        },
-      });
-    }, 300);
-
-    const topicTimer = setTimeout(() => {
-      const prompt = topic ? `Tell me a story about ${topic}` : "Tell me a story!";
-      sendText(prompt);
-    }, 700);
-
-    return () => {
-      clearTimeout(profileTimer);
-      clearTimeout(topicTimer);
-    };
+    setMessageHandler(handleMessage);
+    return () => setMessageHandler(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // intentionally run once on mount
+  }, [handleMessage]);
 
   // ── Microphone for barge-in ──────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || sessionMode !== 'audio') return;
     let active = true;
     startCapture((chunk) => {
       if (active) sendAudio(chunk);
@@ -232,16 +192,14 @@ export default function LivingStorybookScreen({ topic, onStoryEnd }: Props) {
       stopCapture();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConnected]);
+  }, [isConnected, sessionMode]);
 
   // ── Cleanup on unmount ───────────────────────────────────────────────────────
 
   useEffect(() => {
     return () => {
       stopCapture();
-      stopAudio();
-      disconnect();
-      sessionInitRef.current = false;
+      setMessageHandler(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

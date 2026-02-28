@@ -29,6 +29,7 @@ Phase 3 additions:
 
 import asyncio
 import json
+import logging
 import traceback
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -41,11 +42,14 @@ from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
 
+logger = logging.getLogger(__name__)
+
 _SSE_RUN_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
 
 
 async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, content: types.Content) -> None:
     """Run run_async() with SSE streaming and forward events to the client."""
+    logger.debug("Streaming to client [user=%s session=%s]", user_id[:8], session_id[:8])
     await ws.send_json({"type": "thinking"})
 
     async for event in text_runner.run_async(
@@ -56,10 +60,12 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
     ):
         # ── Tool calls ────────────────────────────────────────────────
         for fc in event.get_function_calls():
+            logger.info("Tool call: %s", fc.name)
             await ws.send_json({"type": "tool_call", "name": fc.name})
 
         # ── Tool responses ────────────────────────────────────────────
         for fr in event.get_function_responses():
+            logger.info("Tool result: %s", fr.name)
             await ws.send_json({"type": "tool_result", "name": fr.name})
 
         # ── Text content ──────────────────────────────────────────────
@@ -83,6 +89,7 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
 
 async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
     """Per-message text session via gemini-2.5-flash (debug mode)."""
+    logger.info("Text session started [user=%s session=%s]", user_id[:8], session.id[:8])
     # Phase 3: Set session context and create media queue
     current_session_id.set(session.id)
     create_queue(session.id)
@@ -106,35 +113,40 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
             msg_type = msg.get("type")
 
             if msg_type == "profile":
+                logger.info("Profile received [user=%s]", user_id[:8])
                 profile_content = apply_profile(session, msg, live_queue=None)
                 if profile_content:
                     try:
                         await _stream_to_client(ws, user_id, session.id, profile_content)
                     except Exception as e:
-                        print(f"[Text] Profile greeting error: {e}")
-                        traceback.print_exc()
+                        logger.error("Profile greeting error: %s\n%s", e, traceback.format_exc())
                 continue
 
             if msg_type != "text":
+                logger.warning("Unknown message type ignored: %s", msg_type)
                 continue
 
+            text_body = msg.get("text", "").strip()
+            if not text_body:
+                logger.warning("Empty text message ignored")
+                continue
+
+            logger.info("Text message [user=%s]: %r", user_id[:8], text_body[:80])
             content = types.Content(
                 role="user",
-                parts=[types.Part(text=msg["text"])],
+                parts=[types.Part(text=text_body)],
             )
 
             try:
                 await _stream_to_client(ws, user_id, session.id, content)
             except Exception as e:
-                print(f"[Text] run_async error: {e}")
-                traceback.print_exc()
+                logger.error("run_async error: %s\n%s", e, traceback.format_exc())
                 await ws.send_json({"type": "error", "message": str(e)})
 
     except WebSocketDisconnect:
-        print("[Text] Client disconnected")
+        logger.info("Client disconnected [user=%s]", user_id[:8])
     except Exception as e:
-        print(f"[Text] Session error: {e}")
-        traceback.print_exc()
+        logger.error("Session error [user=%s]: %s\n%s", user_id[:8], e, traceback.format_exc())
     finally:
         destroy_queue(session.id)
         media_task.cancel()
@@ -142,4 +154,4 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
             await media_task
         except asyncio.CancelledError:
             pass
-        print("[Text] Session ended")
+        logger.info("Text session ended [user=%s session=%s]", user_id[:8], session.id[:8])
