@@ -45,6 +45,14 @@ interface SessionContextValue {
   isConnected: boolean;
   /** 'audio' = Gemini Live bidi; 'text' = text-only agent. */
   sessionMode: 'audio' | 'text';
+  /**
+   * The agent's opening excitement sentence, accumulated from transcription
+   * events that arrive while the session is still CONNECTING (i.e. before
+   * research_topic returns).  Cleared on every new startSession / endSession.
+   * Displayed in StoryTransitionScreen so the child sees it even if
+   * VoiceInputScreen unmounts quickly.
+   */
+  greeting: string;
 
   /**
    * Connect to the backend and start a story session.
@@ -83,6 +91,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('IDLE');
+  const [greeting,      setGreeting]      = useState('');
+  const greetingRef = useRef('');
   const [sessionMode, setSessionMode] = useState<'audio' | 'text'>('audio');
   // Ref mirror lets the WS message handler read the latest status without a
   // stale closure (the handler function is recreated on each render).
@@ -122,6 +132,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // which is updated every render, so stale closures are never an issue.
 
   const handleWsMessage = (msg: WsServerMessage) => {
+    // Accumulate the agent's opening excitement sentence so it can be shown in
+    // StoryTransitionScreen even after VoiceInputScreen has unmounted.
+    // We only capture transcriptions that arrive before research_topic completes
+    // (CONNECTING phase) — that window contains exactly the greeting sentence.
+    if (msg.type === 'transcription' && msg.text && statusRef.current === 'CONNECTING') {
+      greetingRef.current += msg.text + ' ';
+      setGreeting(greetingRef.current.trim());
+    }
+
     // Advance to ACTIVE — and navigate to StoryTransitionScreen — once research
     // is done.  Waiting for research_topic tool_result means the long API wait
     // (10+ s) stays on VoiceInputScreen while the companion animates, and the
@@ -204,8 +223,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // endSession() already cleared the handler from any prior session.
     bufferedMsgsRef.current   = [];
     hasSentInitRef.current    = false;
+    greetingRef.current       = '';
     pendingTopicRef.current   = topic;
     pendingModeRef.current    = mode;
+    setGreeting('');
     setSessionMode(mode);
     updateStatus('CONNECTING');
     connect(resumeTokenRef.current ?? undefined, mode);
@@ -218,6 +239,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     bufferedMsgsRef.current   = [];
     messageHandlerRef.current = null;
     pendingTopicRef.current   = null;
+    greetingRef.current       = '';
+    setGreeting('');
     // Clear resume token — next story starts a fresh session
     resumeTokenRef.current = null;
     sessionStorage.removeItem('wondertale_resume_token');
@@ -251,6 +274,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sessionStatus,
         isConnected,
         sessionMode,
+        greeting,
         startSession,
         endSession,
         sendText,

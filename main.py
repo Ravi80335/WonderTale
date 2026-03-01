@@ -33,7 +33,9 @@ from routes.websocket import router as ws_router
 from routes.profiles import router as profiles_router
 from routes.stories import router as stories_router
 from routes.subscriptions import router as subscriptions_router
+from routes.suggestions import router as suggestions_router
 import db
+from suggestions import load_cache, start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
@@ -41,8 +43,11 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info("Initializing database...")
     await db.init()
+    load_cache()       # Restore persisted suggestions before first request
+    # start_scheduler()  # Launch 3-timezone cron jobs + 10s warmup, disabled temporarily
     yield
     # Shutdown
+    # stop_scheduler()
     logger.info("Disposing database...")
     await db.close()
 
@@ -61,6 +66,7 @@ app.include_router(ws_router)
 app.include_router(profiles_router)
 app.include_router(stories_router)
 app.include_router(subscriptions_router)
+app.include_router(suggestions_router)
 
 if __name__ == "__main__":
     import uvicorn

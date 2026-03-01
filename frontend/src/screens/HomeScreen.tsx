@@ -9,8 +9,9 @@ import AmbientParticles from "../components/AmbientParticles";
 import { useAuth } from "../context/AuthContext";
 import { useApp } from "../context/AppContext";
 
-import { getGreeting, SUGGESTIONS, STARS } from "./home/constants";
-import type { MascotAnim } from "./home/types";
+import { getGreeting, STARS, pickRandomSuggestions } from "./home/constants";
+import type { MascotAnim, Suggestion } from "./home/types";
+import { fetchSuggestions } from "../lib/suggestionsApi";
 import HomeHeader from "./home/HomeHeader";
 import RecentStoriesRow from "./home/RecentStoriesRow";
 import MascotDisplay from "./home/MascotDisplay";
@@ -43,6 +44,11 @@ export default function HomeScreen() {
 
   // ── Suggestion cycling ────────────────────────────────────────────────────
   const [suggIdx, setSuggIdx] = useState(0);
+  // Incrementing this key restarts the 6 s auto-cycle timer from zero.
+  const [timerResetKey, setTimerResetKey] = useState(0);
+  // Dynamic suggestions — 6 random picks from the ~30-item pool on mount;
+  // replaced by API data if the scheduler has run, otherwise stays random-static.
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(() => pickRandomSuggestions(6));
 
   // ── Mascot state machine ──────────────────────────────────────────────────
   const [mascotAnim, setMascotAnim] = useState<MascotAnim>("idle");
@@ -52,18 +58,28 @@ export default function HomeScreen() {
 
   const greeting = useMemo(() => getGreeting(profile.name || "friend"), [profile.name]);
 
-  // Auto-cycle suggestions every 6 s — swap directly, no loading state
+  // Load dynamic suggestions from the scheduler API on mount
+  useEffect(() => {
+    fetchSuggestions()
+      .then((s) => { if (s.length > 0) setSuggestions(s); })
+      .catch(() => {}); // silent fallback — static suggestions remain
+  }, []);
+
+  // Auto-cycle suggestions every 6 s.
+  // timerResetKey changes on manual advance → interval is cleared and restarted,
+  // so the next auto-advance is always 6 s after the last manual tap.
   useEffect(() => {
     const t = setInterval(() => {
-      setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
+      setSuggIdx((i) => (i + 1) % suggestions.length);
     }, 6000);
     return () => clearInterval(t);
-  }, []);
+  }, [timerResetKey, suggestions.length]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const advanceSuggestion = () => {
     if (mascotAnim === "joy") return;
-    setSuggIdx((i) => (i + 1) % SUGGESTIONS.length);
+    setSuggIdx((i) => (i + 1) % suggestions.length);
+    setTimerResetKey((k) => k + 1); // restart the 6 s countdown
   };
 
   // useCallback keeps the function reference stable so React.memo on
@@ -195,7 +211,7 @@ export default function HomeScreen() {
               <AmbientParticles theme="night" count={7} />
 
               {/* Suggestion carousel — re-renders on suggIdx; mascot is separate */}
-              <SuggestionCarousel suggestions={SUGGESTIONS} suggIdx={suggIdx} onLaunch={handleLaunch} />
+              <SuggestionCarousel suggestions={suggestions} suggIdx={suggIdx} onLaunch={handleLaunch} />
 
               {/* Mascot — React.memo prevents re-render on suggIdx changes */}
               <MascotDisplay anim={mascotAnim} onLookaroundComplete={handleLookaroundComplete} onJoyComplete={handleJoyComplete} />
@@ -213,7 +229,7 @@ export default function HomeScreen() {
                   flexShrink: 0,
                 }}
               >
-                {SUGGESTIONS.map((_, i) => (
+                {suggestions.map((_, i) => (
                   <div
                     key={i}
                     style={{

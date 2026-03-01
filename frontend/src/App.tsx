@@ -43,15 +43,15 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <SubscriptionProvider>
-          <SplashBootstrap>
-            <Suspense fallback={<SplashShell />}>
+        <SplashBootstrap>
+          <Suspense fallback={<SplashShell />}>
+            <SubscriptionProvider>
               <AppProvider>
                 <AppRouter />
               </AppProvider>
-            </Suspense>
-          </SplashBootstrap>
-        </SubscriptionProvider>
+            </SubscriptionProvider>
+          </Suspense>
+        </SplashBootstrap>
       </AuthProvider>
     </ThemeProvider>
   );

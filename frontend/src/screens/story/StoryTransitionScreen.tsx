@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import { useApp } from '../../context/AppContext';
+import { useSession } from '../../context/SessionContext';
 import { TRANSITION_COMPANION_TOP_PCT } from './VoiceInputScreen';
 
 interface Props { topic: string; onComplete: () => void }
@@ -123,6 +124,7 @@ interface Pt {
 export default function StoryTransitionScreen({ onComplete }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { currentIllustrationUrl } = useApp();
+  const { greeting } = useSession();
 
   const [illustrationVisible, setIllustrationVisible] = useState(false);
   const [showPanel,           setShowPanel]           = useState(false);
@@ -328,6 +330,42 @@ export default function StoryTransitionScreen({ onComplete }: Props) {
               <CompanionPlaceholder state="casting_spell" size={200} />
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* Agent greeting — fades in below companion, fades out with the flash */}
+      <AnimatePresence>
+        {greeting && !companionOut && (
+          <motion.div
+            key="greeting"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.2 } }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
+            style={{
+              position: 'fixed',
+              top: `calc(${COMPANION_TOP_PCT * 100}% + 112px)`,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 6,
+              textAlign: 'center',
+              padding: '0 36px',
+              maxWidth: 340,
+              pointerEvents: 'none',
+            }}
+          >
+            <p style={{
+              fontFamily: 'var(--wt-font-display)',
+              fontSize: 16,
+              fontWeight: 500,
+              color: 'rgba(255,248,240,0.92)',
+              lineHeight: 1.5,
+              textShadow: '0 0 24px rgba(139,159,212,0.5), 0 2px 8px rgba(0,0,0,0.6)',
+              margin: 0,
+            }}>
+              {greeting}
+            </p>
+          </motion.div>
         )}
       </AnimatePresence>
 

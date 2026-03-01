@@ -49,10 +49,10 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const { setScreen, currentStoryTopic } = useApp();
   void setScreen;
 
-  const { setMessageHandler } = useSession();
+  const { setMessageHandler, greeting } = useSession();
 
   const [voiceState, setVoiceState] = useState<VoiceInputState>(
-    currentStoryTopic ? 'CONFIRMING' : 'IDLE'
+    currentStoryTopic ? 'LAUNCHING' : 'IDLE'
   );
   // topic holds the confirmed text (for CONFIRMING → LAUNCHING)
   const [topic, setTopic] = useState(currentStoryTopic || '');
@@ -68,6 +68,16 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     const t = setTimeout(() => setVoiceState('SUGGESTIONS'), 5000);
     return () => clearTimeout(t);
   }, [voiceState]);
+
+  // Auto-launch when topic was pre-set from HomeScreen (suggestion or text submit).
+  // Ref guard prevents double-fire in React StrictMode.
+  const autoLaunchedRef = useRef(false);
+  useEffect(() => {
+    if (!currentStoryTopic || autoLaunchedRef.current) return;
+    autoLaunchedRef.current = true;
+    onLaunch(currentStoryTopic, 'text');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Register WS handler during LAUNCHING to capture greeting + excitement sentence.
   // Messages arriving before research_topic result stays on this screen.
@@ -342,7 +352,9 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           {/* LAUNCHING: WonderTale's greeting + excitement sentence (text mode),
                or a pulsing indicator while audio mode is warming up */}
           {voiceState === 'LAUNCHING' && (
-            agentText ? (
+            // Show agent's greeting as soon as it arrives (from local handler
+            // or the SessionContext accumulator — whichever updates first).
+            (agentText || greeting) ? (
               <motion.p
                 key="launching-text"
                 initial={{ opacity: 0, y: 10 }}
@@ -359,7 +371,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                   padding: '0 8px',
                 }}
               >
-                {agentText}
+                {agentText || greeting}
               </motion.p>
             ) : (
               <motion.p
