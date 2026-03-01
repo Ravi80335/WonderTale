@@ -10,10 +10,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import AmbientParticles from "../../components/AmbientParticles";
-import CompanionPlaceholder from "../../components/CompanionPlaceholder";
+import LottiePlayer from "../../components/LottiePlayer";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
 import InterruptionOverlay from "../../components/story/InterruptionOverlay";
-import StoryCrystal from "../../components/story/StoryCrystal";
+import _StoryCrystal from "../../components/story/StoryCrystal";
 import StoryIllustrationLayer from "../../components/story/StoryIllustrationLayer";
 import StoryTextPanel from "../../components/story/StoryTextPanel";
 import StoryControlsBar from "../../components/story/StoryControlsBar";
@@ -22,11 +22,17 @@ import { useApp } from "../../context/AppContext";
 import { useSession } from "../../context/SessionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
 import type { AmbientScene, WsServerMessage } from "../../types";
+import mascotHandWaveUrl from "../../assets/lottie/mascot_hand_wave.lottie?url";
+import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
 // Pause between a slide finishing and the next slide starting (ms)
 const SLIDE_ADVANCE_DELAY_MS = 1800;
+const REPLAY_SLIDE_ADVANCE_DELAY_MS = 4200;
+const DISCOVER_IDLE_HINT_MS = 9000;
+const DISCOVER_IDLE_REVEAL_MS = 18000;
+const COMPANION_HINT_LEADS = ["Here is a hint:", "Try this clue:", "A little nudge:", "This might help:", "Look closely at this:"];
 
 interface Props {
   topic: string;
@@ -71,14 +77,25 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [showChoice, setShowChoice] = useState(false);
   const [showInterruption, setShowInterruption] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
+  const [discoverQuestionIdx, setDiscoverQuestionIdx] = useState(0);
+  const [showCompanionHint, setShowCompanionHint] = useState(false);
+  const [discoverIdleStage, setDiscoverIdleStage] = useState<"none" | "hint" | "reveal">("none");
+  const [revealAnswerSignal, setRevealAnswerSignal] = useState(0);
+  const [companionHintLead, setCompanionHintLead] = useState(COMPANION_HINT_LEADS[0]);
+  const [isDiscoverQuestionAnswered, setIsDiscoverQuestionAnswered] = useState(false);
+  const [illustrationIndicatorIndex, setIllustrationIndicatorIndex] = useState(1);
+  const [illustrationIndicatorTotal, setIllustrationIndicatorTotal] = useState(0);
+  const [isStoryPanelInteracting, setIsStoryPanelInteracting] = useState(false);
+  const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
+  const [companionWaveDone, setCompanionWaveDone] = useState(true);
 
   // If we came from a replay, the context explicitly marks it as isReplaySession.
   const isReplay = isReplaySession;
-  const [storyDone, setStoryDone] = useState(isReplay);
-  const [showEndButton, setShowEndButton] = useState(isReplay);
+  const [storyDone, setStoryDone] = useState(false);
+  const [showEndButton, setShowEndButton] = useState(false);
 
   // Only show image loading if we aren't already initialized with an illustration and we aren't replaying
-  const [imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
+  const [_imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
   const [wandInvitation, setWandInvitation] = useState(false);
   // Accumulates WonderTale's conversational turns for the Discover panel
   const [transcriptions, setTranscriptions] = useState<string[]>([]);
@@ -86,6 +103,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const isPausedRef = useRef(false);
   isPausedRef.current = isPaused;
   const currentTranscriptionRef = useRef("");
+  const companionHintTimeoutRef = useRef<number | null>(null);
+  const discoverLastActivityRef = useRef<number>(Date.now());
+  const wasShowingCompanionBubbleRef = useRef(false);
 
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
@@ -98,13 +118,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     setStoryBookState("NARRATING");
     setImageLoading(false);
 
-    const lastIdx = storySegments.length - 1;
-    const lastWords = storySegments[lastIdx].split(/\s+/).filter(Boolean).length;
-    currentSlideIdxRef.current = lastIdx;
-    setCurrentSlideIdx(lastIdx);
-    setTypedCount(lastWords);
-    setStoryDone(true);
-    setShowEndButton(true);
+    const firstWords = storySegments[0].split(/\s+/).filter(Boolean).length;
+    currentSlideIdxRef.current = 0;
+    setCurrentSlideIdx(0);
+    setTypedCount(firstWords);
+    setStoryDone(false);
+    setShowEndButton(false);
+    setIsReplayAutoAdvancePaused(false);
   }, [isReplay, storySegments, setStoryBookState]);
 
   // Refresh/deep-link replay can hydrate illustration/text without WS events.
@@ -159,6 +179,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
         case "illustration":
           // SessionContext already updates currentIllustrationUrl in AppContext
+          if (typeof msg.total_segments === "number" && msg.total_segments > 0) {
+            const total = Math.max(1, msg.total_segments);
+            const rawIdx = msg.segment_index;
+            const idx = rawIdx >= 1 && rawIdx <= total ? rawIdx : Math.min(total, Math.max(1, rawIdx + 1));
+            setIllustrationIndicatorTotal(total);
+            setIllustrationIndicatorIndex(idx);
+          }
           setImageLoading(false);
           break;
 
@@ -231,42 +258,77 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => {
       stopCapture();
       setMessageHandler(null);
+      if (companionHintTimeoutRef.current !== null) {
+        window.clearTimeout(companionHintTimeoutRef.current);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!showDiscover || !quizQuestions || quizQuestions.length === 0 || isDiscoverQuestionAnswered) {
+      setDiscoverIdleStage("none");
+      setShowCompanionHint(false);
+      return;
+    }
+
+    discoverLastActivityRef.current = Date.now();
+    const timer = window.setInterval(() => {
+      const idleMs = Date.now() - discoverLastActivityRef.current;
+      if (idleMs >= DISCOVER_IDLE_REVEAL_MS) {
+        setDiscoverIdleStage("reveal");
+      } else if (idleMs >= DISCOVER_IDLE_HINT_MS) {
+        setDiscoverIdleStage("hint");
+      } else {
+        setDiscoverIdleStage("none");
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [showDiscover, quizQuestions, discoverQuestionIdx, isDiscoverQuestionAnswered]);
+
   // ── Word typing — advance typedCount at 120 ms/word ──────────────────────────
 
   useEffect(() => {
+    if (isReplay) return;
     const timer = setInterval(() => {
       if (isPausedRef.current) return;
       const slideWords = slidesRef.current[currentSlideIdxRef.current]?.split(/\s+/).filter(Boolean) ?? [];
       setTypedCount((prev) => (prev < slideWords.length ? prev + 1 : prev));
     }, WORD_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [isReplay]);
 
   // ── Slide auto-advance — fires when all words of the current slide are typed ──
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || storyDone) return;
+    if (isReplay && (isStoryPanelInteracting || isReplayAutoAdvancePaused)) return;
     const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
     if (slideWords.length === 0 || typedCount < slideWords.length) return;
 
     const nextIdx = currentSlideIdx + 1;
     if (nextIdx < slides.length) {
       // More slides queued — advance after a breath pause
-      const t = setTimeout(() => {
-        currentSlideIdxRef.current = nextIdx;
-        setCurrentSlideIdx(nextIdx);
-        setTypedCount(0);
-      }, SLIDE_ADVANCE_DELAY_MS);
+      const t = setTimeout(
+        () => {
+          currentSlideIdxRef.current = nextIdx;
+          setCurrentSlideIdx(nextIdx);
+          if (isReplay) {
+            const nextWords = slidesRef.current[nextIdx]?.split(/\s+/).filter(Boolean).length ?? 0;
+            setTypedCount(nextWords);
+          } else {
+            setTypedCount(0);
+          }
+        },
+        isReplay ? REPLAY_SLIDE_ADVANCE_DELAY_MS : SLIDE_ADVANCE_DELAY_MS,
+      );
       return () => clearTimeout(t);
     } else if (hasContentRef.current) {
       // Last slide finished — mark story as done
       setStoryDone(true);
     }
-  }, [typedCount, slides, currentSlideIdx, isPaused]);
+  }, [typedCount, slides, currentSlideIdx, isPaused, isReplay, storyDone, isStoryPanelInteracting, isReplayAutoAdvancePaused]);
 
   // ── Show end button after storyDone ─────────────────────────────────────────
 
@@ -275,6 +337,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     const t = setTimeout(() => setShowEndButton(true), 1800);
     return () => clearTimeout(t);
   }, [storyDone]);
+
+  useEffect(() => {
+    // Fallback for replay/legacy flows where illustration segment metadata is unavailable.
+    if (illustrationIndicatorTotal > 0) return;
+    if (slides.length === 0) return;
+    setIllustrationIndicatorTotal(slides.length);
+    setIllustrationIndicatorIndex(Math.min(slides.length, Math.max(1, currentSlideIdx + 1)));
+  }, [illustrationIndicatorTotal, slides.length, currentSlideIdx]);
 
   // ── Wand invitation every 30s ────────────────────────────────────────────────
 
@@ -291,6 +361,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   const handleWand = () => {
     setWandInvitation(false);
+    setShowCompanionHint(false);
+    setDiscoverIdleStage("none");
     setIsPaused(true);
     setShowInterruption(true);
     setStoryBookState("INTERRUPTION");
@@ -318,6 +390,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       hasContentRef.current = false;
       setStoryDone(false);
       setShowEndButton(false);
+      setDiscoverQuestionIdx(0);
+      setShowCompanionHint(false);
+      setDiscoverIdleStage("none");
+      setRevealAnswerSignal(0);
       // Clear Discover data — new branch will deliver new segments + quiz
       setStorySegments([]);
       setStoryChoices(null);
@@ -331,13 +407,84 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     [sendText, setStoryBookState, setStorySegments, setStoryChoices, setQuizQuestions, setCurrentResearchFact],
   );
 
+  const jumpToSlide = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(slidesRef.current.length - 1, targetIdx));
+      if (clamped === currentSlideIdxRef.current) return;
+      if (isReplay) {
+        setIsReplayAutoAdvancePaused(true);
+      }
+      currentSlideIdxRef.current = clamped;
+      setCurrentSlideIdx(clamped);
+      const words = slidesRef.current[clamped]?.split(/\s+/).filter(Boolean).length ?? 0;
+      setTypedCount(words);
+    },
+    [isReplay],
+  );
+
   // ── Derived ──────────────────────────────────────────────────────────────────
 
   const ambientTheme: AmbientScene = "forest";
   const overlayActive = showInterruption || showChoice;
+  const activeDiscoverHint = showDiscover ? (quizQuestions?.[discoverQuestionIdx]?.hint ?? null) : null;
+  const shouldShowCompanionBubble = !!activeDiscoverHint && !isDiscoverQuestionAnswered && (showCompanionHint || discoverIdleStage !== "none");
+
+  const randomizeHintLead = useCallback(() => {
+    setCompanionHintLead((prev) => {
+      const pool = COMPANION_HINT_LEADS.filter((p) => p !== prev);
+      if (pool.length === 0) return prev;
+      return pool[Math.floor(Math.random() * pool.length)];
+    });
+  }, []);
+
+  useEffect(() => {
+    if (shouldShowCompanionBubble && !wasShowingCompanionBubbleRef.current) {
+      randomizeHintLead();
+    }
+    wasShowingCompanionBubbleRef.current = shouldShowCompanionBubble;
+  }, [shouldShowCompanionBubble, randomizeHintLead]);
+
+  useEffect(() => {
+    if (shouldShowCompanionBubble) {
+      setCompanionWaveDone(false);
+    } else {
+      setCompanionWaveDone(true);
+    }
+  }, [shouldShowCompanionBubble]);
+
+  const markDiscoverActivity = useCallback(() => {
+    discoverLastActivityRef.current = Date.now();
+    setShowCompanionHint(false);
+    setDiscoverIdleStage("none");
+    if (companionHintTimeoutRef.current !== null) {
+      window.clearTimeout(companionHintTimeoutRef.current);
+      companionHintTimeoutRef.current = null;
+    }
+  }, []);
+
+  const handleCompanionTap = () => {
+    if (!activeDiscoverHint || isDiscoverQuestionAnswered) return;
+    discoverLastActivityRef.current = Date.now();
+    setDiscoverIdleStage("none");
+    randomizeHintLead();
+    setShowCompanionHint(true);
+    if (companionHintTimeoutRef.current !== null) {
+      window.clearTimeout(companionHintTimeoutRef.current);
+    }
+    companionHintTimeoutRef.current = window.setTimeout(() => {
+      setShowCompanionHint(false);
+      companionHintTimeoutRef.current = null;
+    }, 3800);
+  };
+
+  const handleRevealAnswer = () => {
+    setRevealAnswerSignal((prev) => prev + 1);
+    markDiscoverActivity();
+  };
 
   // Smooth progress across all slides + within the current slide
   const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
+  const isCurrentSlideTyping = typedCount < slideWords.length;
   const progressPct = slides.length > 0 ? Math.min(100, ((currentSlideIdx + typedCount / Math.max(slideWords.length, 1)) / slides.length) * 100) : 0;
 
   // Real AI choices when available, generic fallbacks otherwise
@@ -349,7 +496,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--wt-bg-story)", overflow: "hidden" }}>
       {/* z1: Full-bleed illustration */}
-      <StoryIllustrationLayer illustrationUrl={currentIllustrationUrl} dimmed={overlayActive} />
+      <StoryIllustrationLayer
+        illustrationUrl={currentIllustrationUrl}
+        dimmed={overlayActive}
+        indicatorIndex={illustrationIndicatorIndex}
+        indicatorTotal={illustrationIndicatorTotal}
+      />
 
       {/* z5: Ambient particles */}
       <AmbientParticles theme={ambientTheme} count={30} />
@@ -360,12 +512,109 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           position: "fixed",
           top: "calc(16px + env(safe-area-inset-top))",
           right: 16,
-          zIndex: "var(--wt-z-companion)" as unknown as number,
+          zIndex: (showDiscover ? "var(--wt-z-system)" : "var(--wt-z-companion)") as unknown as number,
         }}
         animate={{ scale: overlayActive ? 0 : 1, opacity: overlayActive ? 0 : 1 }}
         transition={{ duration: 0.2 }}
       >
-        <CompanionPlaceholder state="story_idle" size={64} />
+        <motion.div
+          style={{
+            position: "relative",
+          }}
+        >
+          <motion.button
+            whileTap={activeDiscoverHint ? { scale: 0.94 } : {}}
+            onClick={handleCompanionTap}
+            aria-label={activeDiscoverHint ? "Show quiz hint" : "Companion"}
+            style={{
+              all: "unset",
+              cursor: activeDiscoverHint ? "pointer" : "default",
+              display: "block",
+            }}
+            type="button"
+          >
+            <LottiePlayer
+              key={companionWaveDone ? "idle" : "hand-wave"}
+              src={companionWaveDone ? mascotIdleUrl : mascotHandWaveUrl}
+              loop={companionWaveDone}
+              autoplay
+              segment={companionWaveDone ? [0, 108] : [0, 80]}
+              onComplete={!companionWaveDone ? () => setCompanionWaveDone(true) : undefined}
+              style={{ width: 96, height: 96, transform: "scaleX(-1)" }}
+            />
+          </motion.button>
+          <AnimatePresence>
+            {shouldShowCompanionBubble && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                transition={{ duration: 0.18 }}
+                style={{
+                  position: "absolute",
+                  top: "calc(100% - 38px)",
+                  right: "calc(100% - 10px)",
+                  width: "min(248px, calc(100vw - 44px))",
+                  padding: "10px 12px",
+                  borderRadius: "var(--wt-radius-md)",
+                  border: "1px solid var(--wt-accent-amber)",
+                  background: "var(--wt-bg-glass)",
+                  backdropFilter: "blur(8px)",
+                  color: "var(--wt-text-primary)",
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.24)",
+                  zIndex: 2,
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 12,
+                    right: -5,
+                    width: 12,
+                    height: 12,
+                    background: "var(--wt-bg-glass)",
+                    borderRight: "1px solid var(--wt-accent-amber)",
+                    borderTop: "1px solid var(--wt-accent-amber)",
+                    transform: "rotate(45deg)",
+                  }}
+                />
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <p style={{ margin: 0 }}>💡 {companionHintLead}</p>
+                  <p style={{ margin: 0 }}>{activeDiscoverHint}</p>
+                  {discoverIdleStage === "reveal" && (
+                    <motion.button
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRevealAnswer();
+                      }}
+                      style={{
+                        alignSelf: "flex-end",
+                        height: 30,
+                        padding: "0 10px",
+                        borderRadius: "var(--wt-radius-full)",
+                        border: "1px solid rgba(139, 136, 152, 0.55)",
+                        background: "transparent",
+                        color: "var(--wt-text-secondary)",
+                        fontFamily: "var(--wt-font-primary)",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Reveal answer
+                    </motion.button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       </motion.div>
 
       {/* z10: Story Text Panel — slide-based word typing */}
@@ -378,17 +627,36 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         isPaused={isPaused}
         showInterruption={showInterruption}
         showChoice={showChoice}
+        canNavigateSegments={(isReplay || storyDone) && slides.length > 1 && !isCurrentSlideTyping}
+        canGoPrevSegment={currentSlideIdx > 0}
+        canGoNextSegment={currentSlideIdx < slides.length - 1}
+        onPrevSegment={() => jumpToSlide(currentSlideIdx - 1)}
+        onNextSegment={() => jumpToSlide(currentSlideIdx + 1)}
+        disableWordAnimation={isReplay || storyDone}
+        onInteractionStart={() => {
+          if (isReplay) setIsStoryPanelInteracting(true);
+        }}
+        onInteractionEnd={() => {
+          if (isReplay) setIsStoryPanelInteracting(false);
+        }}
       />
 
       {/* z30: Controls — Discover | Story Complete | Wand */}
       <StoryControlsBar
         onDiscover={() => {
+          setDiscoverQuestionIdx(0);
+          setShowCompanionHint(false);
+          setDiscoverIdleStage("none");
+          setRevealAnswerSignal(0);
+          setIsDiscoverQuestionAnswered(false);
+          discoverLastActivityRef.current = Date.now();
           setShowDiscover(true);
           setIsPaused(true);
           setStoryBookState("RESEARCH");
         }}
         onWand={handleWand}
         showEndButton={showEndButton}
+        isReplayMode={isReplay}
         onStoryEnd={() => onStoryEnd(isReplay)}
         wandInvitation={wandInvitation}
       />
@@ -401,7 +669,19 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             researchFact={currentResearchFact}
             quizQuestions={quizQuestions}
             transcriptions={transcriptions}
+            revealAnswerSignal={revealAnswerSignal}
+            onUserActivity={markDiscoverActivity}
+            onActiveQuestionAnsweredChange={setIsDiscoverQuestionAnswered}
+            onQuestionChange={(idx) => {
+              setDiscoverQuestionIdx(idx);
+              setIsDiscoverQuestionAnswered(false);
+              setShowCompanionHint(false);
+              setDiscoverIdleStage("none");
+              discoverLastActivityRef.current = Date.now();
+            }}
             onDismiss={() => {
+              markDiscoverActivity();
+              setIsDiscoverQuestionAnswered(false);
               setShowDiscover(false);
               setIsPaused(false);
               setStoryBookState("NARRATING");
@@ -419,7 +699,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       </AnimatePresence>
 
       {/* Crystalline loading indicator */}
-      <AnimatePresence>{imageLoading && <StoryCrystal />}</AnimatePresence>
+      {/* <AnimatePresence>{imageLoading && <StoryCrystal />}</AnimatePresence> */}
     </div>
   );
 }

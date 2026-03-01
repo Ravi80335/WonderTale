@@ -3,12 +3,13 @@
 //
 // One accessibility_text segment = one slide.
 // Words are revealed one-by-one (typewriter effect).
-// Slide indicator dots show overall story progress.
 // AnimatePresence handles the slide-to-slide transition.
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef } from "react";
 import StreamingWord from './StreamingWord';
 import MagicCursor from './MagicCursor';
+import type { WordEmotion } from "../../types";
 
 interface Props {
   currentSlideText: string;
@@ -19,133 +20,256 @@ interface Props {
   isPaused: boolean;
   showInterruption: boolean;
   showChoice: boolean;
+  canNavigateSegments?: boolean;
+  canGoPrevSegment?: boolean;
+  canGoNextSegment?: boolean;
+  onPrevSegment?: () => void;
+  onNextSegment?: () => void;
+  disableWordAnimation?: boolean;
+  onInteractionStart?: () => void;
+  onInteractionEnd?: () => void;
+}
+
+const FACT_WORD_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
+const LOUD_WORD_RE = /^([A-Z]{2,}|.*[!?]$)$/;
+
+const EMOTION_WORDS: Record<Exclude<WordEmotion, null>, Set<string>> = {
+  scary: new Set(["shadow", "dark", "deeper", "gasped", "giant", "gigantic", "trench"]),
+  happy: new Set(["joyful", "playful", "laughed", "smile", "whispered"]),
+  whisper: new Set(["whispered", "gently", "quietly", "softly"]),
+  loud: new Set(["boom", "poof", "wow"]),
+  wonder: new Set(["magical", "magic", "fairy", "wonder", "shimmering", "iridescent", "glowing", "sparkles"]),
+  fact: new Set(["ocean", "earth", "mariana", "trench", "mount", "everest", "bioluminescence", "blue", "whale"]),
+  action: new Set(["jumped", "swam", "looked", "discovered", "floating", "glided", "twirled", "squirting"]),
+};
+
+function cleanWord(word: string): string {
+  return word.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").toLowerCase();
+}
+
+function inferEmotion(word: string, prevWord: string | null): WordEmotion {
+  const cleaned = cleanWord(word);
+  if (!cleaned) return null;
+
+  if (FACT_WORD_RE.test(cleaned) || /\d/.test(cleaned)) return "fact";
+  if (LOUD_WORD_RE.test(word) || EMOTION_WORDS.loud.has(cleaned)) return "loud";
+  if (prevWord && EMOTION_WORDS.whisper.has(cleanWord(prevWord))) return "whisper";
+
+  if (EMOTION_WORDS.wonder.has(cleaned)) return "wonder";
+  if (EMOTION_WORDS.action.has(cleaned)) return "action";
+  if (EMOTION_WORDS.fact.has(cleaned)) return "fact";
+  if (EMOTION_WORDS.happy.has(cleaned)) return "happy";
+  if (EMOTION_WORDS.scary.has(cleaned)) return "scary";
+  if (EMOTION_WORDS.whisper.has(cleaned)) return "whisper";
+  return null;
 }
 
 export default function StoryTextPanel({
   currentSlideText,
   slideIndex,
-  totalSlides,
+  totalSlides: _totalSlides,
   typedCount,
   progressPct,
   isPaused,
   showInterruption,
   showChoice,
+  canNavigateSegments = false,
+  canGoPrevSegment = false,
+  canGoNextSegment = false,
+  onPrevSegment,
+  onNextSegment,
+  disableWordAnimation = false,
+  onInteractionStart,
+  onInteractionEnd,
 }: Props) {
+  const textScrollRef = useRef<HTMLDivElement | null>(null);
   const words = currentSlideText.split(/\s+/).filter(Boolean);
   const visibleWords = words.slice(0, typedCount);
+  const visibleWordsWithEmotion = visibleWords.map((word, i) => ({
+    word,
+    emotion: inferEmotion(word, i > 0 ? visibleWords[i - 1] : null),
+  }));
   const isTyping = typedCount < words.length;
   const overlayOpen = showInterruption || showChoice;
+  const showNavCarets = canNavigateSegments && !isTyping;
+
+  useEffect(() => {
+    if (!textScrollRef.current) return;
+    textScrollRef.current.scrollTo({ top: 0, behavior: "auto" });
+  }, [slideIndex]);
 
   return (
     <div
+      onMouseEnter={onInteractionStart}
+      onMouseLeave={onInteractionEnd}
+      onTouchStart={onInteractionStart}
+      onTouchEnd={onInteractionEnd}
+      onTouchCancel={onInteractionEnd}
       style={{
-        position: 'fixed',
+        position: "fixed",
         bottom: 0,
         left: 0,
         right: 0,
-        height: '46vh',
-        background:
-          'linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)',
-        backdropFilter: 'blur(3px)',
-        WebkitBackdropFilter: 'blur(3px)',
-        zIndex: 'var(--wt-z-text-panel)' as unknown as number,
-        paddingTop: 40,
-        paddingLeft: 24,
-        paddingRight: 24,
-        paddingBottom: 'calc(88px + env(safe-area-inset-bottom))',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
+        background: "linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)",
+        backdropFilter: "blur(3px)",
+        WebkitBackdropFilter: "blur(3px)",
+        zIndex: "var(--wt-z-text-panel)" as unknown as number,
+        maxHeight: "60vh",
+        paddingTop: 0,
+        paddingLeft: 16,
+        paddingRight: 16,
+        paddingBottom: "calc(88px + env(safe-area-inset-bottom))",
+        display: "flex",
+        flexDirection: "column",
       }}
     >
-      {/* Overall story progress bar */}
+      {/* Slide text + navigation row */}
       <div
         style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 3,
-          background: 'rgba(255,248,240,0.08)',
+          marginTop: "auto",
+          display: "flex",
+          alignItems: "center",
+          gap: 16,
         }}
       >
-        <motion.div
-          animate={{ width: `${progressPct}%` }}
-          transition={{ duration: 0.6, ease: 'easeOut' }}
-          style={{
-            height: '100%',
-            background: 'linear-gradient(90deg, var(--wt-accent-amber), var(--wt-accent-gold))',
-            boxShadow: '0 0 6px rgba(240,183,117,0.5)',
-          }}
-        />
-      </div>
-
-      {/* Slide indicator dots */}
-      {totalSlides > 1 && (
+        {/* Overall story progress bar */}
         <div
           style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 5,
-            flexShrink: 0,
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 3,
+            background: "rgba(255,248,240,0.08)",
           }}
         >
-          {Array.from({ length: totalSlides }).map((_, i) => (
-            <motion.div
-              key={i}
-              animate={{
-                width: i === slideIndex ? 18 : 6,
-                background:
-                  i < slideIndex
-                    ? 'rgba(240,183,117,0.55)'
-                    : i === slideIndex
-                    ? 'var(--wt-accent-gold)'
-                    : 'rgba(255,248,240,0.18)',
-              }}
-              transition={{ duration: 0.3 }}
-              style={{
-                height: 5,
-                borderRadius: 3,
-                flexShrink: 0,
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Slide text — AnimatePresence so each slide fades+slides in */}
-      <div
-        style={{
-          flex: 1,
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <AnimatePresence mode="wait">
           <motion.div
-            key={slideIndex}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            className="story-text"
+            animate={{ width: `${progressPct}%` }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
             style={{
-              fontFamily: 'var(--wt-font-primary)',
-              fontSize: 20,
-              lineHeight: 1.72,
-              color: 'var(--wt-text-primary)',
-              maxWidth: 340,
-              margin: '0 auto',
+              height: "100%",
+              background: "linear-gradient(90deg, var(--wt-accent-amber), var(--wt-accent-gold))",
+              boxShadow: "0 0 6px rgba(240,183,117,0.5)",
+            }}
+          />
+        </div>
+
+        <motion.button
+          whileHover={showNavCarets && canGoPrevSegment ? { x: -3, scale: 1.08 } : {}}
+          whileTap={showNavCarets && canGoPrevSegment ? { scale: 0.94 } : {}}
+          onClick={onPrevSegment}
+          disabled={!showNavCarets || !canGoPrevSegment}
+          type="button"
+          style={{
+            width: 40,
+            height: 196,
+            border: "none",
+            background: "transparent",
+            color: "rgba(251,186,15,0.95)",
+            cursor: showNavCarets && canGoPrevSegment ? "pointer" : "default",
+            opacity: showNavCarets && canGoPrevSegment ? 0.35 : 0,
+            filter: showNavCarets && canGoPrevSegment ? "drop-shadow(0 0 8px rgba(251,186,15,0.52)) drop-shadow(0 0 20px rgba(251,186,15,0.28))" : "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            scaleY: 2,
+          }}
+          aria-label="Previous story segment"
+        >
+          <svg width="26" height="178" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </motion.button>
+
+        <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
+          <div
+            ref={textScrollRef}
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              maxHeight: "calc(60vh - 140px)",
+              overflowY: "scroll",
+              scrollbarWidth: "none",
+              msOverflowStyle: "none",
+              WebkitOverflowScrolling: "touch",
             }}
           >
-            {visibleWords.map((word, i) => (
-              <StreamingWord key={i} text={word} emotion={null} index={i} />
-            ))}
-            {' '}
-            <MagicCursor visible={isTyping && !isPaused && !overlayOpen} />
-          </motion.div>
-        </AnimatePresence>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={slideIndex}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35, ease: "easeOut" }}
+                className="story-text"
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 20,
+                  lineHeight: 1.72,
+                  color: "var(--wt-text-primary)",
+                  width: "min(100%, 340px)",
+                  maxWidth: 340,
+                  margin: "0 auto",
+                  paddingTop: 16,
+                  paddingBottom: 0,
+                  textAlign: "left",
+                  whiteSpace: "normal",
+                  overflowWrap: "normal",
+                  wordBreak: "normal",
+                  hyphens: "manual",
+                }}
+              >
+                {visibleWordsWithEmotion.map(({ word, emotion }, i) => (
+                  <span key={i}>
+                    <StreamingWord text={word} emotion={emotion} index={i} instant={disableWordAnimation} />{" "}
+                  </span>
+                ))}
+                <MagicCursor visible={isTyping && !isPaused && !overlayOpen} />
+                <div style={{ height: 48 }} />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <div
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 26,
+              background: "linear-gradient(0deg, rgba(13,13,26,0.95) 0%, rgba(13,13,26,0) 100%)",
+              pointerEvents: "none",
+            }}
+          />
+        </div>
+
+        <motion.button
+          whileHover={showNavCarets && canGoNextSegment ? { x: 3, scale: 1.08 } : {}}
+          whileTap={showNavCarets && canGoNextSegment ? { scale: 0.94 } : {}}
+          onClick={onNextSegment}
+          disabled={!showNavCarets || !canGoNextSegment}
+          type="button"
+          style={{
+            width: 40,
+            height: 196,
+            border: "none",
+            background: "transparent",
+            color: "rgba(251,186,15,0.95)",
+            cursor: showNavCarets && canGoNextSegment ? "pointer" : "default",
+            opacity: showNavCarets && canGoNextSegment ? 0.35 : 0,
+            filter: showNavCarets && canGoNextSegment ? "drop-shadow(0 0 8px rgba(251,186,15,0.52)) drop-shadow(0 0 20px rgba(251,186,15,0.28))" : "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            scaleY: 2,
+          }}
+          aria-label="Next story segment"
+        >
+          <svg width="26" height="178" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </motion.button>
       </div>
     </div>
   );

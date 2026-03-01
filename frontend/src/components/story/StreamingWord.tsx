@@ -8,15 +8,20 @@ interface WordProps {
   text: string;
   emotion: WordEmotion;
   index: number;
+  instant?: boolean;
 }
 
-export default function StreamingWord({ text, emotion, index }: WordProps) {
-  const [visible, setVisible] = useState(false);
+export default function StreamingWord({ text, emotion, index, instant = false }: WordProps) {
+  const [visible, setVisible] = useState(instant);
   useEffect(() => {
+    if (instant) {
+      setVisible(true);
+      return;
+    }
     const stagger = Math.min(index * 40, 400);
     const t = setTimeout(() => setVisible(true), stagger);
     return () => clearTimeout(t);
-  }, [index]);
+  }, [index, instant]);
 
   return (
     <span
@@ -27,7 +32,7 @@ export default function StreamingWord({ text, emotion, index }: WordProps) {
         transform: visible ? 'scale(1)' : 'scale(0.92)',
         filter: visible ? 'blur(0px)' : 'blur(2px)',
         transition: 'opacity 80ms ease-out, transform 80ms ease-out, filter 80ms ease-out',
-        marginRight: '0.28em',
+        marginRight: 0,
       }}
     >
       {text}
