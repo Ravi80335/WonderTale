@@ -20,8 +20,10 @@ import StoryControlsBar from "../../components/story/StoryControlsBar";
 import DiscoverPanel from "../../components/story/DiscoverPanel";
 import { useApp } from "../../context/AppContext";
 import { useSession } from "../../context/SessionContext";
+import { useSubscription } from "../../context/SubscriptionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
 import type { AmbientScene, WsServerMessage } from "../../types";
+import type { SubscriptionInfo } from "../../types/subscription";
 import mascotHandWaveUrl from "../../assets/lottie/mascot_hand_wave.lottie?url";
 import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 
@@ -55,6 +57,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   } = useApp();
 
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler } = useSession();
+  const { handleSubscriptionUpdate } = useSubscription();
 
   // ── Slide state ──────────────────────────────────────────────────────────────
   // Each accessibility_text message becomes one slide. If `storySegments` is already
@@ -217,6 +220,20 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           setQuizQuestions(msg.questions);
           break;
 
+        case "subscription_info":
+          handleSubscriptionUpdate(msg as unknown as SubscriptionInfo);
+          break;
+
+        case "subscription_expired":
+          // Story session is still alive; UI can surface an upgrade prompt
+          console.warn("[WonderTale] Subscription expired during session");
+          break;
+
+        case "limit_reached":
+          console.warn("[WonderTale] Limit reached:", msg.limit_type, msg.message);
+          setImageLoading(false);
+          break;
+
         case "error":
           console.error("[WonderTale WS Error]", msg.message);
           setImageLoading(false);
@@ -224,7 +241,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stopAudio, setStoryBookState, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions, currentResearchFact],
+    [stopAudio, setStoryBookState, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions, currentResearchFact, handleSubscriptionUpdate],
   );
 
   // ── Register message handler — flush buffered events from transition screen ──

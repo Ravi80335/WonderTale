@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { AppProvider } from './context/AppContext';
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { SubscriptionProvider } from './context/SubscriptionContext';
 import { ThemeProvider } from './context/ThemeContext';
 import heroIllustration from './assets/hero-illustration.jpg';
 import SplashScreen from './components/SplashScreen';
@@ -42,13 +43,15 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <SplashBootstrap>
-          <Suspense fallback={<SplashShell />}>
-            <AppProvider>
-              <AppRouter />
-            </AppProvider>
-          </Suspense>
-        </SplashBootstrap>
+        <SubscriptionProvider>
+          <SplashBootstrap>
+            <Suspense fallback={<SplashShell />}>
+              <AppProvider>
+                <AppRouter />
+              </AppProvider>
+            </Suspense>
+          </SplashBootstrap>
+        </SubscriptionProvider>
       </AuthProvider>
     </ThemeProvider>
   );

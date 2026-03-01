@@ -1,73 +1,188 @@
-# React + TypeScript + Vite
+# WonderTale — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript + Vite 7 + TailwindCSS v4 client for the WonderTale AI storytelling companion.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Stack
 
-## React Compiler
+| Tool | Version | Purpose |
+| ---- | ------- | ------- |
+| React | 19 | UI component model |
+| TypeScript | 5+ | Type safety |
+| Vite | 7 | Dev server + bundler |
+| TailwindCSS | v4 | Utility-first styling |
+| Framer Motion | 12+ | Screen transitions + animations |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Quick Start
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # Production build → dist/
+npm run preview    # Preview production build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Requires the backend running at `http://localhost:8000` (or set `VITE_API_BASE`).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+---
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Environment Variables
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `VITE_API_BASE` | `http://localhost:8000/api` | Backend REST API base URL |
+
+Create a `.env.local` file to override:
+
+```
+VITE_API_BASE=https://your-cloud-run-url.run.app/api
+```
+
+---
+
+## Project Structure
+
+```
+src/
+├── App.tsx                        # Provider hierarchy root + splash screen
+├── AppRouter.tsx                  # Screen routing with Framer Motion transitions
+│
+├── context/
+│   ├── AppContext.tsx             # App-wide state: screen, story session, library
+│   ├── AuthContext.tsx            # UUID identity + child profile management
+│   ├── SessionContext.tsx         # WebSocket + AudioContext lifecycle
+│   ├── SubscriptionContext.tsx    # Subscription state, tier info, WS updates
+│   └── ThemeContext.tsx           # CSS variable theme switching
+│
+├── screens/
+│   ├── onboarding/
+│   │   ├── OnboardingFlow.tsx     # Multi-step onboarding coordinator
+│   │   ├── WelcomeScreen.tsx
+│   │   ├── ProfileSetup.tsx       # Name, age, interests
+│   │   ├── CompanionNaming.tsx    # Custom companion name
+│   │   └── AccessibilitySetup.tsx # Dyslexia / ADHD / autism modes
+│   ├── home/
+│   │   ├── HomeHeader.tsx
+│   │   ├── MascotDisplay.tsx
+│   │   ├── RecentStoriesRow.tsx
+│   │   ├── StoryInputBar.tsx
+│   │   └── SuggestionCarousel.tsx
+│   ├── story/
+│   │   ├── VoiceInputScreen.tsx       # Web Speech API topic capture
+│   │   ├── StoryTransitionScreen.tsx  # Cinematic curtain + crystal loader
+│   │   ├── LivingStorybookScreen.tsx  # Main story experience (700+ lines)
+│   │   └── StoryCompletionScreen.tsx  # End card
+│   ├── HomeScreen.tsx
+│   ├── StoryLibrary.tsx           # Past stories grid + replay
+│   ├── ParentGate.tsx             # PIN-based parent area guard
+│   ├── ParentDashboard.tsx        # Accessibility settings + subscription status
+│   └── SubscriptionScreen.tsx     # Tier cards, trial activation, usage meter
+│
+├── components/
+│   ├── story/
+│   │   ├── StoryIllustrationLayer.tsx  # z1 full-bleed background image
+│   │   ├── StoryTextPanel.tsx          # z10 word-by-word text + slide progress
+│   │   ├── StoryControlsBar.tsx        # z30 Discover / Wand / End buttons
+│   │   ├── DiscoverPanel.tsx           # z50 research recap + quiz overlay
+│   │   ├── ChoiceOverlay.tsx           # z50 narrative branch picker
+│   │   └── InterruptionOverlay.tsx     # z40 wand tap panel
+│   ├── SplashScreen.tsx
+│   ├── CurtainTransition.tsx
+│   ├── AmbientParticles.tsx
+│   ├── AudioWaveform.tsx
+│   └── BottomNav.tsx
+│
+├── hooks/
+│   ├── useWebSocket.ts            # WS connection, binary + JSON routing
+│   ├── useAudioCapture.ts         # Microphone → 16kHz PCM via AudioWorklet
+│   └── useAudioPlayback.ts        # 24kHz PCM gapless playback via AudioContext
+│
+├── lib/
+│   ├── api.ts                     # Profiles + stories REST client
+│   ├── subscriptionApi.ts         # Subscription REST client
+│   ├── auth.ts                    # UUID identity (localStorage)
+│   └── storage.ts                 # localStorage helpers for profile + onboarding state
+│
+└── types/
+    ├── index.ts                   # All app types: AppScreen, ChildProfile, WsServerMessage, …
+    └── subscription.ts            # SubscriptionTier, SubscriptionStatus, SubscriptionInfo, TIER_DETAILS
+```
+
+---
+
+## Screen Flow
+
+```
+ONBOARDING
+    ↓ (complete)
+HOME ←──────────────────────────────────────────────────┐
+  ↓ (tap mic / type topic)                              │
+VOICE_INPUT                                             │
+  ↓ (confirm topic)                                     │
+STORY_TRANSITION                                        │
+  ↓ (WS connected + profile sent)                       │
+LIVING_STORYBOOK ──→ STORY_COMPLETION ─────────────────→┘
+                          │
+HOME ←────────── LIBRARY ─┘
+
+HOME ──→ PARENT_GATE ──→ PARENT_DASHBOARD ──→ SUBSCRIPTION
+```
+
+---
+
+## WebSocket Message Handling
+
+The `SessionContext` owns the single WebSocket connection. It routes messages to:
+
+- **Audio frames** → `useAudioPlayback`
+- **`illustration`** → `AppContext.setCurrentIllustrationUrl`
+- **Everything else** → registered component handler via `setMessageHandler`
+
+`LivingStorybookScreen` registers the active message handler during a live session and handles all story-specific message types:
+
+| Message type | Action |
+| ------------ | ------ |
+| `accessibility_text` | Add slide to word-by-word display |
+| `illustration` | Update scene indicator |
+| `story_choices` | Store for Wand overlay |
+| `quiz_data` | Store for Discover panel |
+| `transcription` | Accumulate for Discover panel recap |
+| `subscription_info` | Update SubscriptionContext |
+| `subscription_expired` | Log warning |
+| `limit_reached` | Log warning |
+| `error` | Log error, clear loading state |
+
+---
+
+## Accessibility Modes
+
+Managed via `AuthContext` and applied through CSS classes on `<html>`:
+
+| Mode | CSS / Font effect |
+| ---- | ---------------- |
+| `dyslexiaMode` | `font-dyslexic` class → OpenDyslexic via CDN + `leading-[1.8]` + `tracking-wide` |
+| `adhdPacing` | Short segments (3–4 sentences), animated progress dots |
+| `autismStructure` | Predictable begin/middle/end structure, emotion labels |
+
+---
+
+## Audio Pipeline
+
+```
+getUserMedia()
+    ↓
+AudioWorklet (audio-capture-worklet.js)   ← captures at native rate (44.1/48kHz)
+    ↓ resample to 16kHz Float32
+WebSocket (binary frames, 50ms chunks)
+    ↓
+Server (Gemini Live API)
+    ↓
+WebSocket (binary PCM 24kHz)
+    ↓
+AudioContext + AudioWorklet (playback)
+    ↓
+Speaker
 ```

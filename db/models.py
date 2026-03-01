@@ -57,6 +57,9 @@ class Profile(Base):
     )
 
     stories: Mapped[list["Story"]] = relationship("Story", back_populates="profile", lazy="select")
+    subscription: Mapped["Subscription"] = relationship(  # type: ignore[name-defined]
+        "Subscription", back_populates="profile", lazy="select", uselist=False
+    )
 
 
 # ── Stories ───────────────────────────────────────────────────────────────────

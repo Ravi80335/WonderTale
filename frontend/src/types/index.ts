@@ -14,7 +14,8 @@ export type AppScreen =
   | "STORY_COMPLETION"
   | "LIBRARY"
   | "PARENT_GATE"
-  | "PARENT_DASHBOARD";
+  | "PARENT_DASHBOARD"
+  | "SUBSCRIPTION";
 
 // ─────────────────────────────────
 // Child Profile
@@ -155,6 +156,26 @@ export interface WsQuizDataMessage {
   type: "quiz_data";
   questions: QuizQuestion[];
 }
+export interface WsSubscriptionInfoMessage {
+  type: "subscription_info";
+  tier: string;
+  status: string;
+  audio_mode_allowed: boolean;
+  max_illustrations_per_story: number;
+  stories_used_today: number;
+  max_stories_per_day: number;
+  trial_end: string | null;
+  days_left: number | null;
+  is_active: boolean;
+}
+export interface WsSubscriptionExpiredMessage {
+  type: "subscription_expired";
+}
+export interface WsLimitReachedMessage {
+  type: "limit_reached";
+  limit_type: "stories" | "illustrations";
+  message: string;
+}
 
 export type WsServerMessage =
   | WsThinkingMessage
@@ -168,7 +189,10 @@ export type WsServerMessage =
   | WsAccessibilityTextMessage
   | WsErrorMessage
   | WsStoryChoicesMessage
-  | WsQuizDataMessage;
+  | WsQuizDataMessage
+  | WsSubscriptionInfoMessage
+  | WsSubscriptionExpiredMessage
+  | WsLimitReachedMessage;
 
 // Outgoing client messages
 export interface WsTextMessage {

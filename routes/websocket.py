@@ -17,6 +17,9 @@ Server → Client (downstream):
   - JSON: { type: "interrupted" }                    [audio mode]
   - JSON: { type: "session_resumption", token: "..." }
   - JSON: { type: "error", message: "..." }
+  - JSON: { type: "subscription_info", tier, status, audio_mode_allowed, ... } [Subscription]
+  - JSON: { type: "subscription_expired" }                                      [Subscription]
+  - JSON: { type: "limit_reached", limit_type, message }                       [Subscription]
 """
 
 import logging
@@ -26,8 +29,10 @@ from fastapi import APIRouter, WebSocket
 
 from core import AUDIO_MODE
 from core import session_service
+from db import get_db
 from sessions.audio import audio_mode_session
 from sessions.text import text_mode_session
+from subscriptions.service import SubscriptionService
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,18 @@ async def websocket_session(ws: WebSocket):
 
     logger.info("Client connected [user=%s... mode=%s resume=%s]",
                 user_id[:8], mode, bool(resume_token))
+
+    # ── Subscription enforcement ─────────────────────────────────────────────
+    # Auto-creates a Plus trial for new users; returns None when DB is unavailable.
+    sub = None
+    async with get_db() as sub_db:
+        sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
+
+    # Downgrade to text mode if the user's tier doesn't include audio
+    if use_audio and not SubscriptionService.can_use_audio(sub):
+        use_audio = False
+        mode = "text"
+        logger.info("Audio downgraded to text (Basic tier) [user=%s]", user_id[:8])
 
     try:
         session = await session_service.create_session(
@@ -79,6 +96,25 @@ async def websocket_session(ws: WebSocket):
         return
 
     logger.info("Session created [session_id=%s]", session.id)
+
+    # Send subscription status immediately so the client can update its UI
+    try:
+        await ws.send_json({
+            "type": "subscription_info",
+            **SubscriptionService.to_dict(sub),
+        })
+    except Exception:
+        pass  # Non-fatal; session continues
+
+    # Reject expired/cancelled subscriptions
+    if not SubscriptionService.is_active(sub):
+        logger.info("Session rejected: subscription inactive [user=%s]", user_id[:8])
+        try:
+            await ws.send_json({"type": "subscription_expired"})
+        except Exception:
+            pass
+        await ws.close(code=1008)
+        return
 
     try:
         if use_audio:

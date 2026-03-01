@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from "../context/AuthContext";
+import { useSubscription } from '../context/SubscriptionContext';
 import type { AccessibilitySettings, ReadingLevel, SessionTimer } from "../types";
 
 export default function ParentDashboard() {
   const { setScreen, recentStories } = useApp();
   const { profile, updateProfile } = useAuth();
+  const { subscription } = useSubscription();
   const [settings, setSettings] = useState<AccessibilitySettings>({ ...profile.accessibility });
   const [saved, setSaved] = useState(false);
 
@@ -198,6 +200,61 @@ export default function ParentDashboard() {
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Subscription */}
+        <div style={{ fontFamily: "var(--wt-font-primary)", fontSize: 14, color: "var(--wt-text-muted)", marginBottom: 8, fontWeight: 600 }}>SUBSCRIPTION</div>
+        <div style={{ background: "var(--wt-bg-surface)", borderRadius: "var(--wt-radius-md)", padding: 16, marginBottom: 24 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+            <div>
+              <div style={{ fontFamily: "var(--wt-font-primary)", fontSize: 15, color: "var(--wt-text-primary)", fontWeight: 600 }}>
+                {subscription ? (subscription.tier === "plus" ? "Plus" : "Basic") : "No plan"}
+                {subscription?.status === "trial" && (
+                  <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, color: "var(--wt-accent-gold)", background: "rgba(255,193,7,0.12)", borderRadius: 8, padding: "2px 8px" }}>
+                    TRIAL
+                  </span>
+                )}
+              </div>
+              <div style={{ fontFamily: "var(--wt-font-primary)", fontSize: 12, color: "var(--wt-text-muted)", marginTop: 2 }}>
+                {subscription?.status === "trial"
+                  ? `${subscription.days_left ?? 0} days left in free trial`
+                  : subscription?.status === "active"
+                  ? "Active subscription"
+                  : subscription?.status === "expired"
+                  ? "Trial expired"
+                  : "Start a free trial to unlock features"}
+              </div>
+            </div>
+            <button
+              onClick={() => setScreen("SUBSCRIPTION")}
+              style={{
+                flexShrink: 0,
+                marginLeft: 16,
+                padding: "8px 16px",
+                background: "var(--wt-bg-primary)",
+                border: "1px solid rgba(255,248,240,0.15)",
+                borderRadius: "var(--wt-radius-sm)",
+                color: "var(--wt-text-primary)",
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Manage
+            </button>
+          </div>
+          {subscription?.is_active && (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontFamily: "var(--wt-font-primary)", fontSize: 12, color: "var(--wt-text-muted)" }}>
+                <span>Stories today</span>
+                <span>{subscription.stories_used_today} / {subscription.max_stories_per_day}</span>
+              </div>
+              <div style={{ height: 4, background: "rgba(255,248,240,0.08)", borderRadius: 2, overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${(subscription.stories_used_today / subscription.max_stories_per_day) * 100}%`, background: "var(--wt-accent-gold)", borderRadius: 2 }} />
+              </div>
+            </div>
+          )}
         </div>
 
         <button

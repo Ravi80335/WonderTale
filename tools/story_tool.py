@@ -16,7 +16,7 @@ Phase 4 additions:
 """
 
 import asyncio
-
+import logging
 import uuid
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -26,6 +26,7 @@ from agents.story import story_agent
 from db import get_db, crud
 from sessions.context import current_session_id, current_user_id, current_story_id
 from sessions.media_queue import push
+from subscriptions.service import SubscriptionService
 from tools.illustration_tool import generate_and_queue_illustration
 from tools.choices_tool import generate_story_choices
 from tools.quiz_tool import generate_quiz
@@ -79,7 +80,28 @@ async def generate_story(
     Returns:
         A dictionary with the generated story text.
     """
-    print(f"[Story] 📖 Generating story for: {child_name} about {topic}")
+    logger = logging.getLogger(__name__)
+    logger.info("[Story] Generating story for: %s about %s", child_name, topic)
+
+    # ── Subscription enforcement ───────────────────────────────────────────────
+    media_session_id_early = current_session_id.get()
+    active_user_id_early = current_user_id.get()
+    max_illustrations = 3  # Permissive default when DB unavailable
+
+    async with get_db() as sub_db:
+        if sub_db is not None and active_user_id_early:
+            sub = await SubscriptionService.get_or_create_trial(sub_db, active_user_id_early)
+            allowed = await SubscriptionService.check_and_consume_story(sub_db, sub)
+            if not allowed:
+                logger.info("[Story] Daily story limit reached for user=%s", active_user_id_early)
+                if media_session_id_early:
+                    await push(media_session_id_early, {
+                        "type": "limit_reached",
+                        "limit_type": "stories",
+                        "message": "You've reached your daily story limit. Come back tomorrow!",
+                    })
+                return {"status": "error", "error": "daily_story_limit_reached"}
+            max_illustrations = SubscriptionService.max_illustrations(sub)
 
     session_service = InMemorySessionService()
     runner = Runner(
@@ -120,7 +142,7 @@ async def generate_story(
                     response_text = part.text
 
     await runner.close()
-    print(f"[Story] ✅ Done — {len(response_text)} chars")
+    logger.info("[Story] Done — %d chars", len(response_text))
 
     # ── Phase 3: Launch background multimodal tasks + DB Persistence ──
     media_session_id = current_session_id.get()
@@ -137,7 +159,7 @@ async def generate_story(
         if active_user_id:
             story_uuid = uuid.uuid4()
             current_story_id.set(story_uuid)
-            print(f"[Story] 💽 Saving story {story_uuid} for user {active_user_id}")
+            logger.info("[Story] Saving story %s for user %s", story_uuid, active_user_id)
             async with get_db() as db:
                 if db is not None:
                     # Parse facts count roughly from research_facts
@@ -168,18 +190,19 @@ async def generate_story(
                             )
                             
         else:
-            print("[Story] ⚠️  No user_id in context — skipping DB persistence")
+            logger.warning("[Story] No user_id in context — skipping DB persistence")
 
     if media_session_id and response_text:
-        print(f"[Story] 🎨 Launching {total} illustration tasks + accessibility text")
+        logger.info("[Story] Launching %d/%d illustration tasks (tier cap=%d) + accessibility text",
+                    min(total, max_illustrations), total, max_illustrations)
 
         # Push accessibility text segments immediately (no API cost)
         asyncio.create_task(
             _push_accessibility_segments(media_session_id, segments)
         )
 
-        # Launch one illustration task per segment (background, non-blocking)
-        for i, seg in enumerate(segments):
+        # Launch illustration tasks up to the tier's illustration cap
+        for i, seg in enumerate(segments[:max_illustrations]):
             asyncio.create_task(
                 generate_and_queue_illustration(
                     session_id=media_session_id,
@@ -218,6 +241,6 @@ async def generate_story(
         )
     else:
         if not media_session_id:
-            print("[Story] ⚠️  No session_id in context — skipping media tasks")
+            logger.warning("[Story] No session_id in context — skipping media tasks")
 
     return {"status": "success", "story": response_text}

@@ -11,6 +11,7 @@ import HomeScreen from './screens/HomeScreen';
 import StoryLibrary from './screens/StoryLibrary';
 import ParentGate from './screens/ParentGate';
 import ParentDashboard from './screens/ParentDashboard';
+import SubscriptionScreen from './screens/SubscriptionScreen';
 import StoryFlowOrchestrator from "./screens/story/StoryFlowOrchestrator";
 
 export default function AppRouter() {
@@ -123,6 +124,19 @@ export default function AppRouter() {
             style={{ position: "fixed", inset: 0 }}
           >
             <ParentDashboard />
+          </motion.div>
+        )}
+
+        {screen === "SUBSCRIPTION" && (
+          <motion.div
+            key="subscription"
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+            style={{ position: "fixed", inset: 0 }}
+          >
+            <SubscriptionScreen />
           </motion.div>
         )}
 

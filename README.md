@@ -12,30 +12,35 @@ A child speaks a topic, and WonderTale researches real facts, weaves them into a
 
 ```
 Browser (React)                    Cloud Run (FastAPI)
-┌──────────────┐     WebSocket     ┌──────────────────────────────────────┐
-│ 🎤 Mic (PCM) │ ───────────────▶ │  LiveRequestQueue                    │
-│ 🔊 Speaker   │ ◀─────────────── │  ADK Runner (run_live / run_async)   │
-│ 🖼️ Canvas    │ ◀── media queue ─ │  ┌──────────────────────────────┐    │
-│ 📝 Text      │                   │  │ Orchestrator Agent           │    │──▶ Gemini Live API
-└──────────────┘                   │  │  ├─ Research Agent           │    │──▶ Google Search
-                                   │  │  ├─ Story Architect          │    │──▶ Gemini Flash
-                                   │  │  ├─ Illustrator (background) │    │──▶ Gemini Image
-                                   │  │  └─ Accessibility Adapter    │    │──▶ Gemini Flash
-                                   │  └──────────────────────────────┘    │
-                                   └──────────────────────────────────────┘
+┌──────────────┐     WebSocket     ┌─────────────────────────────────────────────┐
+│ 🎤 Mic (PCM) │ ───────────────▶ │  LiveRequestQueue                           │
+│ 🔊 Speaker   │ ◀─────────────── │  ADK Runner (run_live / run_async)          │
+│ 🖼️ Canvas    │ ◀── media queue ─ │  ┌───────────────────────────────────────┐  │
+│ 📝 Text      │                   │  │ Orchestrator Agent (Gemini Live)      │  │──▶ Gemini Live API
+└──────────────┘                   │  │  ├─ Research Agent (Google Search)   │  │──▶ Google Search
+                                   │  │  ├─ Story Architect                  │  │──▶ Gemini Flash
+                                   │  │  ├─ Story Choices Agent              │  │──▶ Gemini Flash
+                                   │  │  ├─ Quiz Agent                       │  │──▶ Gemini Flash
+                                   │  │  └─ Illustrator (background tasks)   │  │──▶ Gemini Image
+                                   │  └───────────────────────────────────────┘  │
+                                   └─────────────────────────────────────────────┘
+                                                    │
+                                           PostgreSQL + Cloudflare R2
 ```
 
 The session handler runs **three concurrent coroutines** per WebSocket connection:
 - **upstream** — mic PCM → Gemini Live
 - **downstream** — Gemini Live events → client (audio, transcription, tool signals)
-- **drain** — per-session `asyncio.Queue` → client (illustrations, accessibility text)
+- **drain** — per-session `asyncio.Queue` → client (illustrations, text, choices, quiz)
 
-| Pillar            | Technology                                                    | Purpose                                   |
-| ----------------- | ------------------------------------------------------------- | ----------------------------------------- |
-| **Voice**         | Gemini Live API (`gemini-2.5-flash-native-audio-preview`)     | Bidirectional audio with affective dialog |
-| **Orchestration** | Google ADK                                                    | Multi-agent pipeline coordination         |
-| **Images**        | Gemini Image Generation (`gemini-2.0-flash-preview-image-generation`) | Per-scene watercolour illustrations |
-| **Delivery**      | Google Cloud Run                                              | Serverless WebSocket hosting              |
+| Pillar            | Technology                                                          | Purpose                                   |
+| ----------------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| **Voice**         | Gemini Live API (`gemini-2.5-flash-native-audio-preview`)           | Bidirectional audio with affective dialog |
+| **Orchestration** | Google ADK                                                          | Multi-agent pipeline coordination         |
+| **Images**        | Gemini Image Generation (`gemini-2.0-flash-preview-image-generation`) | Per-scene illustrations                 |
+| **Delivery**      | Google Cloud Run                                                    | Serverless WebSocket hosting              |
+| **Persistence**   | PostgreSQL (asyncpg + SQLAlchemy)                                   | Story library, profiles, subscriptions   |
+| **Storage**       | Cloudflare R2 (S3-compatible)                                       | Illustration image hosting               |
 
 ---
 
@@ -46,7 +51,8 @@ The session handler runs **three concurrent coroutines** per WebSocket connectio
 - Python 3.11+
 - Node.js 18+
 - [Google AI API Key](https://aistudio.google.com/apikey)
-  - Blaze billing plan required for image generation; set `MOCK_IMAGES=true` to skip this during local dev
+  - Blaze billing plan required for image generation; set `MOCK_IMAGES=true` to skip during local dev
+- PostgreSQL (optional — app runs without it using localStorage-only mode)
 
 ### 1. Backend
 
@@ -68,7 +74,10 @@ pip install -r requirements.txt
 # Configure environment
 cp .env.example .env
 # Edit .env — at minimum set GOOGLE_API_KEY
-# Set MOCK_IMAGES=true to use placeholder images without a Blaze API key
+# Set MOCK_IMAGES=true for local dev without Blaze billing
+
+# Run database migrations (if DATABASE_URL is set)
+alembic upgrade head
 
 # Run server
 uvicorn main:app --reload --port 8000
@@ -77,7 +86,7 @@ uvicorn main:app --reload --port 8000
 ### 2. Frontend
 
 ```bash
-cd client
+cd frontend
 
 # Install dependencies (first time)
 npm install
@@ -89,10 +98,11 @@ npm run dev
 ### 3. Use
 
 1. Open **http://localhost:5173**
-2. Enter name, age, interests, and accessibility preferences on the onboarding screen
-3. Tap 🎤 to start talking — or type in the text box
+2. Complete onboarding — name, age, interests, accessibility preferences, companion name
+3. Tap the mic to start a voice session — or type in the text box
 4. Ask about anything: _"Tell me about volcanoes!"_
 5. Watch illustrations appear as the story unfolds
+6. Use the **Wand** button to steer the story; **Discover** to review facts and take a quiz
 
 ---
 
@@ -100,10 +110,18 @@ npm run dev
 
 | Variable | Default | Description |
 | -------- | ------- | ----------- |
-| `GOOGLE_API_KEY` | — | Gemini API key (required) |
-| `AUDIO_MODE` | `false` | `true` = native audio via `run_live`; `false` = text debug mode |
-| `IMAGE_MODEL` | `gemini-2.0-flash-preview-image-generation` | Image generation model name |
-| `MOCK_IMAGES` | `false` | `true` = colourful placeholder PNGs, no API call (local dev) |
+| `GOOGLE_API_KEY` | — | Gemini API key (**required**) |
+| `AUDIO_MODE` | `false` | `true` = native Gemini Live audio; `false` = text debug mode |
+| `IMAGE_MODEL` | `gemini-2.0-flash-preview-image-generation` | Image generation model |
+| `MOCK_IMAGES` | `false` | `true` = colourful placeholder PNGs, no API call |
+| `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `DATABASE_URL` | — | PostgreSQL asyncpg URL — if unset, app uses localStorage only |
+| `R2_ACCOUNT_ID` | — | Cloudflare R2 account ID |
+| `R2_ACCESS_KEY_ID` | — | Cloudflare R2 access key |
+| `R2_SECRET_ACCESS_KEY` | — | Cloudflare R2 secret key |
+| `R2_BUCKET_NAME` | `wondertale-assets` | R2 bucket name |
+| `R2_PUBLIC_DOMAIN` | — | Public CDN domain for R2 images |
+| `R2_ENDPOINT_URL` | — | R2 S3-compatible endpoint URL |
 
 ---
 
@@ -111,56 +129,68 @@ npm run dev
 
 ```
 WonderTale/
-├── main.py                 # FastAPI application entry point
-├── requirements.txt        # google-adk, fastapi, uvicorn, python-dotenv
-├── .env.example            # Environment variable template
+├── main.py                      # FastAPI entry point, lifespan, router includes
+├── requirements.txt
+├── alembic.ini                  # Alembic migration config
+├── .env.example
 │
-├── core/                   # Central agent definitions + service singletons
-│   ├── agent.py            #   Orchestrator agents (voice + text, tools, personality)
-│   └── services.py         #   ADK Runner + SessionService singletons
+├── core/                        # Agent definitions + shared singletons
+│   ├── agent.py                 #   Root orchestrator agents (voice + text modes)
+│   └── services.py              #   ADK Runner + SessionService singletons
 │
-├── agents/                 # Sub-agent definitions
-│   ├── research.py         #   Research Agent (gemini-2.5-flash + Google Search)
-│   └── story.py            #   Story Architect (gemini-2.5-flash)
+├── agents/                      # Sub-agent definitions
+│   ├── research.py              #   Research Agent (gemini-2.5-flash + Google Search)
+│   ├── story.py                 #   Story Architect (gemini-2.5-flash)
+│   ├── choices.py               #   Story Choices Agent — 2 narrative branches
+│   └── quiz.py                  #   Quiz Agent — comprehension questions
 │
-├── tools/                  # Tool functions called by the Orchestrator
-│   ├── research_tool.py    #   research_topic() — runs Research Agent
-│   ├── story_tool.py       #   generate_story() — runs Story Architect + launches Phase 3 tasks
-│   └── illustration_tool.py #  generate_and_queue_illustration() — Gemini image gen (background)
+├── tools/                       # FunctionTools called by the Orchestrator
+│   ├── research_tool.py         #   research_topic()
+│   ├── story_tool.py            #   generate_story() — runs pipeline + launches background tasks
+│   ├── illustration_tool.py     #   generate_and_queue_illustration() (background)
+│   ├── choices_tool.py          #   generate_story_choices() (background, 3s delay)
+│   └── quiz_tool.py             #   generate_quiz() (background, 6s delay)
 │
-├── sessions/               # Session handlers per mode
-│   ├── audio.py            #   Audio mode: run_live bidi + drain_loop coroutine
-│   ├── text.py             #   Text mode: run_async + drain_loop coroutine
-│   ├── helpers.py          #   Shared: profile injection
-│   ├── context.py          #   ContextVar current_session_id (tool → queue bridge)
-│   └── media_queue.py      #   Per-session asyncio.Queue for illustrations + accessibility text
+├── sessions/                    # Per-connection session handlers
+│   ├── audio.py                 #   Audio mode: run_live bidi + 3-coroutine model
+│   ├── text.py                  #   Text mode: run_async + drain_loop
+│   ├── helpers.py               #   apply_profile() shared helper
+│   ├── context.py               #   ContextVars: session_id, user_id, story_id
+│   └── media_queue.py           #   Per-session asyncio.Queue (illustrations, text, choices, quiz)
 │
-├── routes/                 # FastAPI route handlers
-│   ├── health.py           #   GET /health
-│   └── websocket.py        #   WS /ws/session (dispatches audio/text mode)
+├── routes/                      # FastAPI routers
+│   ├── health.py                #   GET /health
+│   ├── websocket.py             #   WS /ws/session (subscription-aware dispatch)
+│   ├── profiles.py              #   GET/PUT /api/profiles/{user_id}
+│   ├── stories.py               #   GET/DELETE /api/stories/{user_id}[/{story_id}]
+│   └── subscriptions.py         #   GET/POST /api/subscriptions/{user_id}[/activate|/cancel]
 │
-├── client/                 # React 19 + TypeScript + Vite 7 + TailwindCSS v4
-│   ├── src/
-│   │   ├── App.tsx                        # Main app state + message routing
-│   │   ├── components/
-│   │   │   ├── Onboarding.tsx             # Child profile + accessibility preferences
-│   │   │   ├── SessionScreen.tsx          # Session layout (canvas + transcript + controls)
-│   │   │   ├── SessionControls.tsx        # Mic button, text input, end session
-│   │   │   ├── TranscriptPanel.tsx        # Scrolling conversation transcript
-│   │   │   ├── IllustrationCanvas.tsx     # Story image display with fade-in transitions
-│   │   │   └── AccessibleText.tsx         # Formatted story text (dyslexia / ADHD modes)
-│   │   ├── hooks/
-│   │   │   ├── useWebSocket.ts            # WS connection, message routing, send helpers
-│   │   │   ├── useAudioCapture.ts         # 16kHz PCM mic via AudioWorklet
-│   │   │   └── useAudioPlayback.ts        # 24kHz PCM gapless playback
-│   │   └── lib/
-│   │       └── auth.ts                    # UUID-based temporary identity
-│   ├── public/
-│   │   └── audio-capture-worklet.js       # AudioWorklet processor
-│   └── index.html
+├── subscriptions/               # Subscription system
+│   ├── models.py                #   SubscriptionTier, SubscriptionStatus, TIER_CONFIG, ORM model
+│   ├── crud.py                  #   DB operations: get, create, update, increment
+│   └── service.py               #   SubscriptionService: limits, enforcement, serialisation
 │
-├── ARCHITECTURE.md         # Full technical design document
-└── WonderTale.md           # Product vision & hackathon strategy
+├── db/                          # Database layer
+│   ├── __init__.py              #   Async engine, session factory, graceful degradation
+│   ├── models.py                #   ORM models: Profile, Story, StorySegment, Illustration, …
+│   ├── crud.py                  #   CRUD helpers for all tables
+│   └── migrations/              #   Alembic migration scripts
+│
+├── storage/
+│   └── r2.py                    # Cloudflare R2 client (gracefully disabled if unconfigured)
+│
+└── frontend/                    # React 19 + TypeScript + Vite 7 + TailwindCSS v4
+    └── src/
+        ├── App.tsx              #   Provider hierarchy root
+        ├── AppRouter.tsx        #   Screen routing with Framer Motion transitions
+        ├── context/             #   AppContext, AuthContext, SessionContext,
+        │                        #   ThemeContext, SubscriptionContext
+        ├── screens/             #   All screens (onboarding, home, story, library,
+        │                        #   parent dashboard, subscription)
+        ├── components/          #   Shared + story-specific UI components
+        ├── hooks/               #   useWebSocket, useAudioCapture, useAudioPlayback
+        ├── lib/                 #   api.ts, subscriptionApi.ts, auth.ts, storage.ts
+        └── types/               #   index.ts, subscription.ts
 ```
 
 ---
@@ -174,83 +204,135 @@ WonderTale/
 - Context window compression for sessions beyond 10 minutes
 - Session resumption on disconnect (token valid ~2 hours)
 - Barge-in support — children can interrupt naturally
+- `?mode=audio|text` per-connection override
 
 ### Personalized
 
-- Child onboarding: name, age, interests
-- Profile injected into conversation context
+- Full onboarding: name, age, interests, companion name
+- Profile injected into every story generation prompt
 - Every story makes the child the hero
 - Google Search grounding for factual accuracy
 
 ### Multimodal
 
-- Custom illustration generated per story scene (Gemini image generation)
+- Custom illustration generated per story scene via Gemini image generation
 - Illustrations delivered via side-channel `asyncio.Queue` — narration never blocked
 - Fade-in transitions with scene progress indicator
-- `MOCK_IMAGES=true` for fast local iteration without a Blaze API key
+- `MOCK_IMAGES=true` for local dev without a Blaze API key
+
+### Interactive
+
+- **Story Choices** — two AI-generated narrative branches to steer the adventure
+- **Wand / Interruption** — tap during narration to change direction
+- **Discover Panel** — recap facts, view research, and take a comprehension quiz
 
 ### Accessible
 
 - **Dyslexia mode** — OpenDyslexic font, increased letter/word spacing, relaxed line height
-- **ADHD mode** — one story segment at a time with animated progress bar and Next button
+- **ADHD pacing** — short segments, animated progress indicator
+- **Autism structure** — predictable narrative scaffolding, emotion labels
 - Full audio narration + image alt-text for visual impairment
-- Accessibility preferences collected at onboarding
+- Parent Dashboard for managing all accessibility settings
 
-### Authentication
+### Story Library
 
-- **Temporary:** UUID generated on first visit, stored in `localStorage`
-- Sent as `user_id` query param on every WebSocket connection
-- Used as ADK session `user_id` for persistence and session isolation
-- **Future:** Replace with Firebase Auth or similar
+- Completed stories persisted to PostgreSQL with illustrations stored on Cloudflare R2
+- Library screen with replay — re-read any past story without a new AI session
+- Story details: title, summary, themes, research facts, quiz, choices
+
+### Subscription System
+
+| Tier | Price | Audio Mode | Illustrations / Story | Stories / Day |
+| ---- | ----- | ---------- | -------------------- | -------------- |
+| **Basic** | $5 / mo | Text only | 1 | 5 |
+| **Plus** | $20 / mo | Gemini Live audio | 3 | 5 |
+
+- Free 30-day trial activated on first subscription (no payment gateway required)
+- Auto-creates a Plus trial for new users on first WebSocket connect
+- Tier enforcement at the WebSocket connection layer (audio downgrade) and story tool layer (daily limit, illustration cap)
+- Subscription management in Parent Dashboard → Manage Subscription
 
 ---
 
 ## WebSocket Protocol
 
-| Direction       | Format      | Content                                                                                        |
-| --------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| Client → Server | Query param | `user_id=<uuid>` (on every WS connection)                                                      |
-| Client → Server | Binary      | Raw PCM audio (16kHz, 16-bit, mono)                                                            |
-| Client → Server | JSON        | `{ type: "text", text: "..." }`                                                                |
-| Client → Server | JSON        | `{ type: "profile", profile: { name, age, interests, accessibility } }`                        |
-| Server → Client | Binary      | Raw PCM audio (24kHz, 16-bit, mono)                                                            |
-| Server → Client | JSON        | `{ type: "thinking" }`                                                                         |
-| Server → Client | JSON        | `{ type: "tool_call", name: "..." }`                                                           |
-| Server → Client | JSON        | `{ type: "tool_result", name: "..." }`                                                         |
-| Server → Client | JSON        | `{ type: "transcription", text: "...", partial?: true }`                                       |
-| Server → Client | JSON        | `{ type: "turn_complete" }`                                                                    |
-| Server → Client | JSON        | `{ type: "interrupted" }`                                                                      |
-| Server → Client | JSON        | `{ type: "session_resumption", token: "..." }`                                                 |
-| Server → Client | JSON        | `{ type: "illustration", data: "<base64>", alt: "...", segment_index: N, total_segments: N }` |
-| Server → Client | JSON        | `{ type: "accessibility_text", text: "...", segment_index: N, total_segments: N }`            |
-| Server → Client | JSON        | `{ type: "error", message: "..." }`                                                            |
+### Client → Server
+
+| Format | Content |
+| ------ | ------- |
+| Query param | `user_id=<uuid>`, `mode=audio\|text`, `resume_token=<token>` |
+| Binary | Raw PCM audio (16kHz, 16-bit, mono) |
+| JSON | `{ type: "text", text: "..." }` |
+| JSON | `{ type: "profile", profile: { name, age, interests, accessibility } }` |
+
+### Server → Client
+
+| Type | Content |
+| ---- | ------- |
+| Binary | Raw PCM audio (24kHz, 16-bit, mono) |
+| `thinking` | Agent is processing |
+| `tool_call` | `{ name }` — tool invocation started |
+| `tool_result` | `{ name }` — tool completed |
+| `transcription` | `{ text, partial? }` — agent speech transcript |
+| `turn_complete` | Agent turn finished |
+| `interrupted` | Barge-in detected; audio cancelled |
+| `session_resumption` | `{ token }` — save for reconnect |
+| `illustration` | `{ data?, url?, alt, segment_index, total_segments }` |
+| `accessibility_text` | `{ text, segment_index, total_segments }` |
+| `story_choices` | `{ choices: [{ label, description, story_direction }] }` |
+| `quiz_data` | `{ questions: [{ question, options, answer_idx, hint }] }` |
+| `subscription_info` | `{ tier, status, audio_mode_allowed, max_illustrations_per_story, stories_used_today, max_stories_per_day, trial_end, days_left, is_active }` |
+| `subscription_expired` | Trial or subscription is no longer active |
+| `limit_reached` | `{ limit_type: "stories"\|"illustrations", message }` |
+| `error` | `{ message }` |
+
+---
+
+## REST API
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| GET | `/health` | Server health check |
+| GET | `/api/profiles/{user_id}` | Fetch child profile |
+| PUT | `/api/profiles/{user_id}` | Create / update child profile |
+| GET | `/api/stories/{user_id}` | List completed stories |
+| GET | `/api/stories/{user_id}/{story_id}` | Full story detail (segments, illustrations, quiz, choices) |
+| DELETE | `/api/stories/{story_id}` | Delete a story |
+| GET | `/api/subscriptions/{user_id}` | Current subscription status |
+| POST | `/api/subscriptions/{user_id}/activate` | Activate / change trial tier — body: `{ tier: "basic"\|"plus" }` |
+| POST | `/api/subscriptions/{user_id}/cancel` | Cancel subscription |
 
 ---
 
 ## Development Phases
 
 - [x] **Phase 0** — Foundation (FastAPI + WebSocket + React audio pipeline)
-- [x] **Phase 1** — Voice Pipeline (Aoede voice, affective dialog, onboarding, session resumption, text mode)
+- [x] **Phase 1** — Voice Pipeline (Gemini Live bidi, affective dialog, session resumption, barge-in)
 - [x] **Phase 2** — Intelligence (Research Agent + Story Architect + function calling)
-- [x] **Phase 3** — Multimodal (Illustrator + Accessibility Adapter + illustration canvas + accessible text)
-- [ ] **Phase 4** — Polish & Demo (character consistency, Cloud Run deploy, demo script, video recording)
+- [x] **Phase 3** — Multimodal (Illustrator, Accessibility Adapter, illustration canvas, accessible text)
+- [x] **Phase 4** — Living Storybook (Story Choices, Quiz, Parent Dashboard, Story Library, DB + R2 persistence)
+- [x] **Phase 5** — Subscriptions (Basic / Plus tiers, free trial, daily limits, illustration caps)
+- [ ] **Phase 6** — Demo Polish (character consistency, Cloud Run deploy, demo video)
 
 ---
 
 ## Tech Stack
 
-| Layer             | Choice                                              |
-| ----------------- | --------------------------------------------------- |
-| Backend Language  | Python 3.11+                                        |
-| Web Framework     | FastAPI                                             |
-| Agent Framework   | Google ADK                                          |
-| AI Model (Voice)  | `gemini-2.5-flash-native-audio-preview-12-2025`     |
-| AI Model (Text)   | `gemini-2.5-flash`                                  |
-| AI Model (Images) | `gemini-2.0-flash-preview-image-generation`         |
-| Frontend          | React 19 + TypeScript + Vite 7                      |
-| Styling           | TailwindCSS v4                                      |
-| Fonts             | OpenDyslexic (CDN) for dyslexia accessibility mode  |
-| Hosting           | Google Cloud Run                                    |
+| Layer | Choice |
+| ----- | ------ |
+| Backend language | Python 3.11+ |
+| Web framework | FastAPI |
+| Agent framework | Google ADK |
+| AI — Voice | `gemini-2.5-flash-native-audio-preview-12-2025` |
+| AI — Text / Story | `gemini-2.5-flash` |
+| AI — Images | `gemini-2.0-flash-preview-image-generation` |
+| Database | PostgreSQL (asyncpg + SQLAlchemy async) |
+| Migrations | Alembic |
+| Image storage | Cloudflare R2 (boto3 S3-compatible) |
+| Frontend | React 19 + TypeScript + Vite 7 |
+| Styling | TailwindCSS v4 |
+| Animations | Framer Motion |
+| Hosting | Google Cloud Run |
 
 ---
 

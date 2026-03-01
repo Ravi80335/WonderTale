@@ -32,6 +32,7 @@ from routes.health import router as health_router
 from routes.websocket import router as ws_router
 from routes.profiles import router as profiles_router
 from routes.stories import router as stories_router
+from routes.subscriptions import router as subscriptions_router
 import db
 
 
@@ -59,6 +60,7 @@ app.include_router(health_router)
 app.include_router(ws_router)
 app.include_router(profiles_router)
 app.include_router(stories_router)
+app.include_router(subscriptions_router)
 
 if __name__ == "__main__":
     import uvicorn
