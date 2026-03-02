@@ -135,7 +135,7 @@ export default function HomeScreen() {
           style={{
             position: "absolute",
             inset: 0,
-            background: "linear-gradient(rgba(13,13,26,0.85),rgba(13,13,26,1))",
+            background: "linear-gradient(rgba(13,13,26,0.65),rgba(13,13,26,1))",
             pointerEvents: "none",
           }}
         />
@@ -154,7 +154,7 @@ export default function HomeScreen() {
             minHeight: "100%",
           }}
         >
-          <HomeHeader greeting={greeting} />
+          <HomeHeader greeting={greeting} name={profile.name || "friend"} />
 
           <RecentStoriesRow stories={recentStories} />
 

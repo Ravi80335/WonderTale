@@ -12,7 +12,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import CompanionPlaceholder from '../../components/CompanionPlaceholder';
 import { useApp } from '../../context/AppContext';
 import { useSession } from '../../context/SessionContext';
-import type { VoiceInputState, CompanionState } from '../../types';
+import type { VoiceInputState, CompanionState, WordEmotion } from '../../types';
+import StreamingWord from '../../components/story/StreamingWord';
 
 // Shared with StoryTransitionScreen — companion lands here before handoff
 export const TRANSITION_COMPANION_TOP_PCT = 0.28;
@@ -35,6 +36,34 @@ const COMPANION_STATES: Record<VoiceInputState, CompanionState> = {
   LAUNCHING:   'casting_spell',
   SUGGESTIONS: 'listening_eager',
 };
+
+// ── Greeting typewriter: word-emotion helpers (mirrors StoryTextPanel) ────────
+const GR_FACT_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
+const GR_LOUD_RE = /^([A-Z]{2,}|.*[!?]$)$/;
+const GR_EMO: Record<Exclude<WordEmotion, null>, Set<string>> = {
+  scary:   new Set(['shadow','dark','deeper','gasped','giant','gigantic']),
+  happy:   new Set(['joyful','playful','laughed','smile']),
+  whisper: new Set(['whispered','gently','quietly','softly']),
+  loud:    new Set(['boom','poof','wow']),
+  wonder:  new Set(['magical','magic','fairy','wonder','shimmering','glowing','sparkles','enchanting','marvelous']),
+  fact:    new Set(['ocean','earth','mount','everest','bioluminescence','blue','whale']),
+  action:  new Set(['jumped','swam','looked','discovered','floating','glided','twirled','conjure']),
+};
+function grClean(w: string) { return w.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '').toLowerCase(); }
+function grEmotion(word: string, prev: string | null): WordEmotion {
+  const c = grClean(word);
+  if (!c) return null;
+  if (GR_FACT_RE.test(c) || /\d/.test(c)) return 'fact';
+  if (GR_LOUD_RE.test(word) || GR_EMO.loud.has(c)) return 'loud';
+  if (prev && GR_EMO.whisper.has(grClean(prev))) return 'whisper';
+  if (GR_EMO.wonder.has(c))  return 'wonder';
+  if (GR_EMO.action.has(c))  return 'action';
+  if (GR_EMO.fact.has(c))    return 'fact';
+  if (GR_EMO.happy.has(c))   return 'happy';
+  if (GR_EMO.scary.has(c))   return 'scary';
+  if (GR_EMO.whisper.has(c)) return 'whisper';
+  return null;
+}
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -61,6 +90,9 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   // Accumulates WonderTale's greeting + excitement sentence during LAUNCHING
   const agentTextRef = useRef('');
   const [agentText, setAgentText] = useState('');
+  // Typewriter state for greeting
+  const [typedCount, setTypedCount] = useState(0);
+  const greetingScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Idle timeout → SUGGESTIONS
   useEffect(() => {
@@ -85,15 +117,40 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     if (voiceState !== 'LAUNCHING') return;
     agentTextRef.current = '';
     setAgentText('');
+    setTypedCount(0);
+    setIsResearching(false);
     setMessageHandler((msg) => {
       if (msg.type === 'transcription' && msg.text) {
-        agentTextRef.current += msg.text;
+        const prev = agentTextRef.current;
+        const sep = prev && !prev.endsWith(' ') && !msg.text.startsWith(' ') ? ' ' : '';
+        agentTextRef.current += sep + msg.text;
         setAgentText(agentTextRef.current);
+      }
+      if (msg.type === 'tool_call' && msg.name === 'research_topic') {
+        setIsResearching(true);
       }
     });
     return () => setMessageHandler(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceState]);
+
+  // Track when research_topic tool_call arrives (shows "Conjuring..." below the greeting)
+  const [isResearching, setIsResearching] = useState(false);
+
+  // Typewriter: reveal one word every 65 ms while more words are available
+  useEffect(() => {
+    const words = (agentText || greeting).split(/\s+/).filter(Boolean);
+    if (voiceState !== 'LAUNCHING' || typedCount >= words.length) return;
+    const t = setTimeout(() => setTypedCount(c => c + 1), 65);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceState, typedCount, agentText, greeting]);
+
+  // Auto-scroll the greeting container so the latest typed word stays visible
+  useEffect(() => {
+    if (!greetingScrollRef.current) return;
+    greetingScrollRef.current.scrollTo({ top: greetingScrollRef.current.scrollHeight, behavior: 'auto' });
+  }, [typedCount]);
 
   // ── Audio path ───────────────────────────────────────────────────────────────
   // Mic tap → connect to Gemini Live, user speaks their topic naturally there
@@ -125,6 +182,15 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     setVoiceState('LAUNCHING');
     setTimeout(() => onLaunch(label, 'text'), 300);
   }, [onLaunch]);
+
+  // Derived greeting words for typewriter rendering
+  const displayGreeting = agentText || greeting;
+  const greetingWords = displayGreeting.split(/\s+/).filter(Boolean);
+  const visibleGreetingWords = greetingWords.slice(0, typedCount);
+  const visibleGreetingWordsWithEmotion = visibleGreetingWords.map((w, i) => ({
+    word: w,
+    emotion: grEmotion(w, i > 0 ? visibleGreetingWords[i - 1] : null),
+  }));
 
   const companionState = COMPANION_STATES[voiceState];
 
@@ -349,48 +415,71 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
             </motion.div>
           )}
 
-          {/* LAUNCHING: WonderTale's greeting + excitement sentence (text mode),
-               or a pulsing indicator while audio mode is warming up */}
+          {/* LAUNCHING: greeting word-by-word, then "Conjuring…" appears below on research_topic */}
           {voiceState === 'LAUNCHING' && (
-            // Show agent's greeting as soon as it arrives (from local handler
-            // or the SessionContext accumulator — whichever updates first).
-            (agentText || greeting) ? (
-              <motion.p
-                key="launching-text"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                style={{
-                  fontFamily: 'var(--wt-font-display)',
-                  fontSize: 18, fontWeight: 500,
-                  color: 'var(--wt-text-primary)',
-                  textAlign: 'center',
-                  lineHeight: 1.55,
-                  textShadow: '0 0 20px rgba(139,159,212,0.35)',
-                  padding: '0 8px',
-                }}
-              >
-                {agentText || greeting}
-              </motion.p>
-            ) : (
-              <motion.p
-                key="launching-waiting"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: [0.35, 0.75, 0.35] }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                style={{
-                  fontFamily: 'var(--wt-font-primary)',
-                  fontSize: 15, fontWeight: 400,
-                  color: 'var(--wt-text-muted)',
-                  textAlign: 'center',
-                  letterSpacing: '0.06em',
-                }}
-              >
-                Conjuring your adventure…
-              </motion.p>
-            )
+            <motion.div
+              key="launching"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}
+            >
+              {/* Greeting typewriter — visible once first transcription words arrive */}
+              <AnimatePresence>
+                {displayGreeting && (
+                  <motion.div
+                    key="greeting-text"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, ease: 'easeOut' }}
+                    ref={greetingScrollRef}
+                    className="story-text"
+                    style={{
+                      fontFamily: 'var(--wt-font-primary)',
+                      fontSize: 20,
+                      lineHeight: 1.72,
+                      color: 'var(--wt-text-primary)',
+                      textAlign: 'center',
+                      padding: '0 12px',
+                      maxWidth: 340,
+                      maxHeight: '28vh',
+                      overflowY: 'auto',
+                      scrollbarWidth: 'none',
+                    }}
+                  >
+                    {visibleGreetingWordsWithEmotion.map(({ word, emotion }, i) => (
+                      <span key={i}>
+                        <StreamingWord text={word} emotion={emotion} index={i} instant={false} />{' '}
+                      </span>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* "Conjuring…" pulsing — shown before any greeting AND after research_topic fires */}
+              <AnimatePresence>
+                {(!displayGreeting || isResearching) && (
+                  <motion.p
+                    key="conjuring"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: [0.35, 0.75, 0.35] }}
+                    exit={{ opacity: 0, transition: { duration: 0.25, repeat: 0 } }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    style={{
+                      fontFamily: 'var(--wt-font-primary)',
+                      fontSize: 15, fontWeight: 400,
+                      color: 'var(--wt-text-muted)',
+                      textAlign: 'center',
+                      letterSpacing: '0.06em',
+                      margin: 0,
+                    }}
+                  >
+                    Conjuring your adventure…
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            </motion.div>
           )}
 
           {/* SUGGESTIONS: illustrated suggestion cards */}

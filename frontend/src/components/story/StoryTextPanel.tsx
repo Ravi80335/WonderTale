@@ -93,10 +93,17 @@ export default function StoryTextPanel({
   const overlayOpen = showInterruption || showChoice;
   const showNavCarets = canNavigateSegments && !isTyping;
 
+  // Reset to top when the slide changes (new story segment)
   useEffect(() => {
     if (!textScrollRef.current) return;
     textScrollRef.current.scrollTo({ top: 0, behavior: "auto" });
   }, [slideIndex]);
+
+  // Follow the typing cursor — scroll to bottom so the latest word is visible
+  useEffect(() => {
+    if (!textScrollRef.current || !isTyping) return;
+    textScrollRef.current.scrollTo({ top: textScrollRef.current.scrollHeight, behavior: "auto" });
+  }, [typedCount, isTyping]);
 
   return (
     <div
@@ -141,6 +148,7 @@ export default function StoryTextPanel({
             right: 0,
             height: 3,
             background: "rgba(255,248,240,0.08)",
+            zIndex: 10,
           }}
         >
           <motion.div
@@ -188,7 +196,7 @@ export default function StoryTextPanel({
             style={{
               display: "flex",
               justifyContent: "center",
-              maxHeight: "calc(60vh - 140px)",
+              height: "calc(60vh - 140px)",
               overflowY: "scroll",
               scrollbarWidth: "none",
               msOverflowStyle: "none",

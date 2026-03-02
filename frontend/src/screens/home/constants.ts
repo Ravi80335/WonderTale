@@ -4,11 +4,11 @@ import type { Suggestion } from './types';
 
 export function getGreeting(name: string): { main: string; sub: string } {
   const h = new Date().getHours();
-  if (h >= 5  && h < 12) return { main: `Good morning, ${name}! ✦`, sub: 'Ready for an adventure today?' };
-  if (h >= 12 && h < 17) return { main: `Good afternoon, ${name}! ✦`, sub: "Let's explore a story together!" };
-  if (h >= 17 && h < 19) return { main: `Good evening, ${name}! ✦`, sub: 'Story time is coming soon…' };
-  if (h >= 19 && h < 20) return { main: `Story time, ${name}! ✦`, sub: 'What shall we dream about tonight?' };
-  return { main: `Ready for bed, ${name}? ✦`, sub: 'One last magical story before sleep…' };
+  if (h >= 5 && h < 12) return { main: `Good morning, ${name}!`, sub: "Ready for an adventure today?" };
+  if (h >= 12 && h < 17) return { main: `Good afternoon, ${name}!`, sub: "Let's explore a story together!" };
+  if (h >= 17 && h < 19) return { main: `Good evening, ${name}!`, sub: "Story time is coming soon…" };
+  if (h >= 19 && h < 20) return { main: `Story time, ${name}!`, sub: "What shall we dream about tonight?" };
+  return { main: `Ready for bed, ${name}?`, sub: "One last magical story before sleep…" };
 }
 
 // Full pool of 30 story seeds — 6 are randomly chosen each session.

@@ -68,6 +68,8 @@ interface Props {
   activeDuration?: number;
   /** Spring entrance delay in seconds (default 0) */
   enterDelay?: number;
+  /** When false, button sits still until invitation fires — no idle breathing (default true) */
+  breathe?: boolean;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -82,6 +84,7 @@ export default function StoryActionButton({
   idleDuration = 2.6,
   activeDuration = 1.2,
   enterDelay = 0,
+  breathe = true,
 }: Props) {
   // Idle values — subtle breathing scale + soft glow
   const idleScale:  [number, number, number] = [1, 1.04, 1];
@@ -99,6 +102,12 @@ export default function StoryActionButton({
     `0 0 40px rgba(${glowRgb},0.7)`,
   ];
 
+  // When breathe=false and no invitation: button is completely still
+  const animating = invitation || breathe;
+  const currentScale     = invitation ? activeScale : (breathe ? idleScale : 1);
+  const currentGlow      = invitation ? activeGlow  : (breathe ? idleGlow  : `0 0 10px rgba(${glowRgb},0.18)`);
+  const currentDuration  = invitation ? activeDuration : idleDuration;
+
   return (
     <div style={{ position: "relative", pointerEvents: "all" }}>
       <Sparkles active={invitation} color={sparkleColor} />
@@ -106,20 +115,24 @@ export default function StoryActionButton({
         initial={{ opacity: 0, scale: 0.8 }}
         animate={{
           opacity: 1,
-          scale: invitation ? activeScale : idleScale,
-          boxShadow: invitation ? activeGlow : idleGlow,
+          scale: currentScale,
+          boxShadow: currentGlow,
         }}
         transition={{
-          opacity: { delay: enterDelay, type: "spring", stiffness: 260, damping: 22 },
-          scale:    { duration: invitation ? activeDuration : idleDuration, repeat: Infinity, ease: "easeInOut" },
-          boxShadow:{ duration: invitation ? activeDuration : idleDuration, repeat: Infinity },
+          opacity:   { delay: enterDelay, type: "spring", stiffness: 260, damping: 22 },
+          scale:     animating
+            ? { duration: currentDuration, repeat: Infinity, ease: "easeInOut" }
+            : { duration: 0.4, ease: "easeOut" },
+          boxShadow: animating
+            ? { duration: currentDuration, repeat: Infinity }
+            : { duration: 0.4 },
         }}
         whileTap={{ scale: 0.92 }}
         onClick={onClick}
         aria-label={ariaLabel}
         style={{
-          width: 80,
-          height: 80,
+          width: 64,
+          height: 64,
           borderRadius: "50%",
           background,
           border: "none",

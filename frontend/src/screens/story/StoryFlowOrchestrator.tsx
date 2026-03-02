@@ -57,7 +57,7 @@ export default function StoryFlowOrchestrator({
   };
 
   const handleAnotherStory = () => setScreen("VOICE_INPUT");
-  const handleSleep = () => performCurtainTransition("HOME", 2000);
+  const handleSleep = () => performCurtainTransition("HOME", 3000);
 
   return (
     <>

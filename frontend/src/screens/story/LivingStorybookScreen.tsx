@@ -26,6 +26,7 @@ import type { AmbientScene, WsServerMessage } from "../../types";
 import type { SubscriptionInfo } from "../../types/subscription";
 import mascotHandWaveUrl from "../../assets/lottie/mascot_hand_wave.lottie?url";
 import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
+import mascotInnocenceUrl from "../../assets/lottie/mascot_innocence.lottie?url";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
@@ -91,6 +92,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [isStoryPanelInteracting, setIsStoryPanelInteracting] = useState(false);
   const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
   const [companionWaveDone, setCompanionWaveDone] = useState(true);
+  const [companionInnocence, setCompanionInnocence] = useState(false);
 
   // If we came from a replay, the context explicitly marks it as isReplaySession.
   const isReplay = isReplaySession;
@@ -444,7 +446,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const ambientTheme: AmbientScene = "forest";
   const overlayActive = showInterruption || showChoice;
   const activeDiscoverHint = showDiscover ? (quizQuestions?.[discoverQuestionIdx]?.hint ?? null) : null;
-  const shouldShowCompanionBubble = !!activeDiscoverHint && !isDiscoverQuestionAnswered && (showCompanionHint || discoverIdleStage !== "none");
+  const activeDiscoverQuestion = showDiscover ? (quizQuestions?.[discoverQuestionIdx] ?? null) : null;
+  const activeDiscoverAnswer = activeDiscoverQuestion
+    ? activeDiscoverQuestion.options[activeDiscoverQuestion.answer_idx]
+    : null;
+  // Keep the bubble visible while the innocence animation plays even after
+  // isDiscoverQuestionAnswered becomes true (answer was just revealed).
+  const shouldShowCompanionBubble =
+    companionInnocence || (!!activeDiscoverHint && !isDiscoverQuestionAnswered && (showCompanionHint || discoverIdleStage !== "none"));
 
   const randomizeHintLead = useCallback(() => {
     setCompanionHintLead((prev) => {
@@ -496,7 +505,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   const handleRevealAnswer = () => {
     setRevealAnswerSignal((prev) => prev + 1);
-    markDiscoverActivity();
+    // Don't call markDiscoverActivity() — keeps the hint bubble open.
+    // The bubble closes when the innocence animation ends (onComplete below).
+    setCompanionInnocence(true);
   };
 
   // Smooth progress across all slides + within the current slide
@@ -551,12 +562,22 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             type="button"
           >
             <LottiePlayer
-              key={companionWaveDone ? "idle" : "hand-wave"}
-              src={companionWaveDone ? mascotIdleUrl : mascotHandWaveUrl}
-              loop={companionWaveDone}
+              key={companionInnocence ? "innocence" : companionWaveDone ? "idle" : "hand-wave"}
+              src={companionInnocence ? mascotInnocenceUrl : companionWaveDone ? mascotIdleUrl : mascotHandWaveUrl}
+              loop={!companionInnocence && companionWaveDone}
               autoplay
-              segment={companionWaveDone ? [0, 108] : [0, 80]}
-              onComplete={!companionWaveDone ? () => setCompanionWaveDone(true) : undefined}
+              segment={companionInnocence ? [12, 192] : companionWaveDone ? [0, 108] : [0, 80]}
+              onComplete={
+                companionInnocence
+                  ? () => {
+                      setCompanionInnocence(false);
+                      setCompanionWaveDone(true); // return to idle, not hand-wave
+                      markDiscoverActivity(); // close the hint bubble
+                    }
+                  : !companionWaveDone
+                    ? () => setCompanionWaveDone(true)
+                    : undefined
+              }
               style={{ width: 96, height: 96, transform: "scaleX(-1)" }}
             />
           </motion.button>
@@ -602,7 +623,22 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <p style={{ margin: 0 }}>💡 {companionHintLead}</p>
                   <p style={{ margin: 0 }}>{activeDiscoverHint}</p>
-                  {discoverIdleStage === "reveal" && (
+                  {companionInnocence && activeDiscoverAnswer && (
+                    <motion.p
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25 }}
+                      style={{
+                        margin: 0,
+                        fontWeight: 600,
+                        color: "var(--wt-accent-gold)",
+                        fontSize: 13,
+                      }}
+                    >
+                      ✅ {activeDiscoverAnswer}
+                    </motion.p>
+                  )}
+                  {discoverIdleStage === "reveal" && !companionInnocence && (
                     <motion.button
                       whileHover={{ y: -1 }}
                       whileTap={{ scale: 0.97 }}

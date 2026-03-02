@@ -4,9 +4,13 @@ import { motion } from "framer-motion";
 
 interface HomeHeaderProps {
   greeting: { main: string; sub: string };
+  name: string;
 }
 
-export default function HomeHeader({ greeting }: HomeHeaderProps) {
+export default function HomeHeader({ greeting, name }: HomeHeaderProps) {
+  // Split greeting.main around the child's name so we can color the name separately.
+  const parts = name ? greeting.main.split(name) : null;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: -10 }}
@@ -26,7 +30,24 @@ export default function HomeHeader({ greeting }: HomeHeaderProps) {
           animation: "wt-breathe-opacity 5s ease-in-out infinite",
         }}
       >
-        {greeting.main}
+        {parts && parts.length === 2 ? (
+          <>
+            {parts[0]}
+            <span
+              style={{
+                background: "linear-gradient(90deg, var(--wt-accent-amber) 0%, #ffe29a 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                backgroundClip: "text",
+              }}
+            >
+              {name}
+            </span>
+            {parts[1]}
+          </>
+        ) : (
+          greeting.main
+        )}
       </h1>
       <p
         style={{

@@ -17,6 +17,7 @@ Phase 4 additions:
 
 import asyncio
 import logging
+import re
 import uuid
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -30,6 +31,32 @@ from subscriptions.service import SubscriptionService
 from tools.illustration_tool import generate_and_queue_illustration
 from tools.choices_tool import generate_story_choices
 from tools.quiz_tool import generate_quiz
+
+
+_THEME_STOP = {
+    'a','an','the','and','or','but','in','on','at','to','for','of','with','by',
+    'from','where','every','who','what','that','this','into','over','under',
+    'when','then','just','all','out','also','some','any','each','only','very',
+    'secretly','surprisingly','ancient','hiding','beneath','during','across',
+    'about','upon','down','away','back','around','through',
+}
+
+
+def _make_summary(story_text: str, max_len: int = 150) -> str:
+    """Extract the first sentence of the story as a one-line summary."""
+    first_para = story_text.split('\n\n')[0].strip()
+    for sep in ['. ', '! ', '? ']:
+        idx = first_para.find(sep)
+        if 15 < idx < max_len:
+            return first_para[:idx + 1]
+    return (first_para[:max_len] + '…') if len(first_para) > max_len else first_para
+
+
+def _extract_themes(topic: str) -> list[str]:
+    """Extract up to 2 meaningful theme keywords from the story topic."""
+    words = re.findall(r'[a-z]+', topic.lower())
+    themes = [w for w in words if w not in _THEME_STOP and len(w) > 3][:2]
+    return themes if themes else ['adventure']
 
 
 def _split_segments(story_text: str) -> list[str]:
@@ -164,15 +191,16 @@ async def generate_story(
                 if db is not None:
                     # Parse facts count roughly from research_facts
                     facts_count = len([line for line in research_facts.split('\n') if line.strip().startswith('-')])
-                    # Parse themes roughly from interests (just top 2 for now, matching frontend fallback)
-                    themes = [t.strip() for t in interests.split(',') if t.strip()][:2]
-                    
+                    # Derive summary from actual story text; themes from the topic (not child interests)
+                    summary = _make_summary(response_text)
+                    themes = _extract_themes(topic)
+
                     await crud.create_story(
                         db,
                         story_id=story_uuid,
                         user_id=active_user_id,
                         title=topic,
-                        summary=f"{child_name}'s adventure",
+                        summary=summary,
                         themes=themes,
                         facts_count=facts_count
                     )
