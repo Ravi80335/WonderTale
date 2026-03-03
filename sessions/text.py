@@ -102,9 +102,10 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
     """Per-message text session via gemini-2.5-flash (debug mode)."""
     logger.info("Text session started [user=%s session=%s]", user_id[:8], session.id[:8])
     # Phase 3: Set session context and create media queue
-    from sessions.context import current_user_id
+    from sessions.context import current_user_id, current_chapter_tracker
     current_session_id.set(session.id)
     current_user_id.set(user_id)
+    current_chapter_tracker.set({"count": 0, "max_chapters": 3})  # reset per session
     create_queue(session.id)
 
     # Phase 3: Background drain task for illustration/accessibility messages

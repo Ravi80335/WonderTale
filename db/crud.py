@@ -188,14 +188,16 @@ async def save_segments(
     db: AsyncSession | None,
     story_id: uuid.UUID,
     segments: list[str],
+    offset: int = 0,
 ) -> None:
+    """Save story segments starting at `offset` (use offset > 0 for continuation chapters)."""
     if db is None:
         return
     try:
         for i, text in enumerate(segments):
-            db.add(StorySegment(story_id=story_id, segment_index=i, text=text))
+            db.add(StorySegment(story_id=story_id, segment_index=offset + i, text=text))
         await db.commit()
-        logger.debug("Saved %d segments [story=%s]", len(segments), str(story_id)[:8])
+        logger.debug("Saved %d segments [story=%s offset=%d]", len(segments), str(story_id)[:8], offset)
     except Exception as e:
         logger.error("save_segments failed: %s", e)
         await db.rollback()
@@ -264,10 +266,18 @@ async def save_choices(
     story_id: uuid.UUID,
     choices: list[dict],
 ) -> None:
+    """Upsert story choices — always keeps the latest chapter's choices."""
     if db is None:
         return
     try:
-        db.add(StoryChoice(story_id=story_id, choices=choices))
+        stmt = pg_insert(StoryChoice).values(
+            story_id=story_id,
+            choices=choices,
+        ).on_conflict_do_update(
+            index_elements=["story_id"],
+            set_={"choices": choices},
+        )
+        await db.execute(stmt)
         await db.commit()
     except Exception as e:
         logger.error("save_choices failed: %s", e)
@@ -282,10 +292,16 @@ async def save_quiz(
     story_id: uuid.UUID,
     questions: list[dict],
 ) -> None:
+    """Upsert quiz questions — appends new questions to any existing ones."""
     if db is None:
         return
     try:
-        db.add(QuizQuestions(story_id=story_id, questions=questions))
+        result = await db.execute(select(QuizQuestions).where(QuizQuestions.story_id == story_id))
+        existing = result.scalar_one_or_none()
+        if existing:
+            existing.questions = existing.questions + questions
+        else:
+            db.add(QuizQuestions(story_id=story_id, questions=questions))
         await db.commit()
     except Exception as e:
         logger.error("save_quiz failed: %s", e)

@@ -11,6 +11,8 @@ interface Props {
   isReplayMode?: boolean;
   onStoryEnd: () => void;
   wandInvitation: boolean;
+  /** Plus subscribers only — hide the wand button for Basic tier. Defaults to true. */
+  canUseWand?: boolean;
 }
 
 export default function StoryControlsBar({
@@ -20,6 +22,7 @@ export default function StoryControlsBar({
   isReplayMode = false,
   onStoryEnd,
   wandInvitation,
+  canUseWand = true,
 }: Props) {
   return (
     <div
@@ -90,21 +93,26 @@ export default function StoryControlsBar({
         )}
       </AnimatePresence>
 
-      {/* Right: Magic Wand */}
-      <StoryActionButton
-        icon={
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="#1A1A2E">
-            <path d="M7.5 5.6L5 7l1.4-2.5L5 2l2.5 1.4L10 2 8.6 4.5 10 7 7.5 5.6zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14l-2.5 1.4zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5L22 2zm-7.63 5.29c-.39-.39-1.02-.39-1.41 0L1.29 18.96c-.39.39-.39 1.02 0 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05c.39-.39.39-1.02 0-1.41l-2.33-2.35zm-1.03 5.49l-2.12-2.12 2.44-2.44 2.12 2.12-2.44 2.44z" />
-          </svg>
-        }
-        background="var(--wt-accent-gold)"
-        glowRgb="255,209,102"
-        sparkleColor="#FFD166"
-        onClick={onWand}
-        ariaLabel="Magic wand — interact with story"
-        invitation={false}
-        idleDuration={3}
-      />
+      {/* Right: Magic Wand (Plus subscribers only) */}
+      {canUseWand ? (
+        <StoryActionButton
+          icon={
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="#1A1A2E">
+              <path d="M7.5 5.6L5 7l1.4-2.5L5 2l2.5 1.4L10 2 8.6 4.5 10 7 7.5 5.6zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14l-2.5 1.4zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5L22 2zm-7.63 5.29c-.39-.39-1.02-.39-1.41 0L1.29 18.96c-.39.39-.39 1.02 0 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05c.39-.39.39-1.02 0-1.41l-2.33-2.35zm-1.03 5.49l-2.12-2.12 2.44-2.44 2.12 2.12-2.44 2.44z" />
+            </svg>
+          }
+          background="var(--wt-accent-gold)"
+          glowRgb="255,209,102"
+          sparkleColor="#FFD166"
+          onClick={onWand}
+          ariaLabel="Magic wand — interact with story"
+          invitation={false}
+          idleDuration={3}
+        />
+      ) : (
+        // Invisible spacer keeps Discover button left-aligned when wand is hidden
+        <div style={{ width: 64, height: 64, pointerEvents: 'none' }} />
+      )}
     </div>
   );
 }

@@ -883,7 +883,7 @@ gantt
 | Task                                       | Deliverable                                                                |
 | ------------------------------------------ | -------------------------------------------------------------------------- |
 | Character consistency via reference images | Same hero character across all scene illustrations                         |
-| Session resumption + context compression   | Stories can pause and resume; sessions extend beyond 10 min                |
+| Session resumption                         | Stories can pause and resume; sessions extend beyond 10 min                |
 | Accessibility CSS polish                   | OpenDyslexic font loading, smooth segment transitions, progress indicators |
 | UI aesthetics                              | Dark mode option, vibrant colors, micro-animations, professional feel      |
 | Edge case handling                         | Graceful fallbacks for API errors, timeouts, safety filters                |

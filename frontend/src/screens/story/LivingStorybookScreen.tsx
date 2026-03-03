@@ -37,6 +37,11 @@ const DISCOVER_IDLE_HINT_MS = 9000;
 const DISCOVER_IDLE_REVEAL_MS = 18000;
 const COMPANION_HINT_LEADS = ["Here is a hint:", "Try this clue:", "A little nudge:", "This might help:", "Look closely at this:"];
 
+interface ChapterData {
+  startSlideIdx: number;
+  illustrationUrl: string | null;
+}
+
 interface Props {
   topic: string;
   onStoryEnd: (wasReplay?: boolean) => void;
@@ -45,6 +50,7 @@ interface Props {
 export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const {
     currentIllustrationUrl,
+    setCurrentIllustrationUrl,
     setStoryBookState,
     currentResearchFact,
     setCurrentResearchFact,
@@ -58,7 +64,11 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   } = useApp();
 
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler } = useSession();
-  const { handleSubscriptionUpdate } = useSubscription();
+  const { subscription, handleSubscriptionUpdate } = useSubscription();
+
+  // Wand (story branching) is a Plus-only feature. When subscription is null
+  // (DB unavailable or still loading) we default to true — permissive fallback.
+  const canUseWand = subscription?.audio_mode_allowed !== false;
 
   // ── Slide state ──────────────────────────────────────────────────────────────
   // Each accessibility_text message becomes one slide. If `storySegments` is already
@@ -87,8 +97,16 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [revealAnswerSignal, setRevealAnswerSignal] = useState(0);
   const [companionHintLead, setCompanionHintLead] = useState(COMPANION_HINT_LEADS[0]);
   const [isDiscoverQuestionAnswered, setIsDiscoverQuestionAnswered] = useState(false);
-  const [illustrationIndicatorIndex, setIllustrationIndicatorIndex] = useState(1);
-  const [illustrationIndicatorTotal, setIllustrationIndicatorTotal] = useState(0);
+  // ── Chapter tracking — slides accumulate across continuations ─────────────
+  // Each chapter records where it starts in the flat `slides` array plus its
+  // illustration URL so swiping on the image can jump to the right chapter.
+  const [chapters, setChapters] = useState<ChapterData[]>([{ startSlideIdx: 0, illustrationUrl: null }]);
+  const chaptersRef = useRef<ChapterData[]>([{ startSlideIdx: 0, illustrationUrl: null }]);
+  const [currentChapterIdx, setCurrentChapterIdx] = useState(0);
+  const currentChapterIdxRef = useRef(0);
+  // Saves the active slide position when the user browses a previous chapter so
+  // swiping back to the latest chapter restores where they were.
+  const savedLatestSlideIdxRef = useRef(0);
   const [isStoryPanelInteracting, setIsStoryPanelInteracting] = useState(false);
   const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
   const [companionWaveDone, setCompanionWaveDone] = useState(true);
@@ -182,17 +200,23 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           setStoryBookState("NARRATING");
           break;
 
-        case "illustration":
-          // SessionContext already updates currentIllustrationUrl in AppContext
-          if (typeof msg.total_segments === "number" && msg.total_segments > 0) {
-            const total = Math.max(1, msg.total_segments);
-            const rawIdx = msg.segment_index;
-            const idx = rawIdx >= 1 && rawIdx <= total ? rawIdx : Math.min(total, Math.max(1, rawIdx + 1));
-            setIllustrationIndicatorTotal(total);
-            setIllustrationIndicatorIndex(idx);
+        case "illustration": {
+          // SessionContext already updates currentIllustrationUrl in AppContext.
+          // Also store the URL in the most recently started chapter so swipe
+          // navigation can restore the right image when the user browses back.
+          const ilUrl = msg.url ?? (msg.data ? msg.data : null);
+          if (ilUrl) {
+            setChapters((prev) => {
+              const updated = [...prev];
+              const idx = updated.length - 1; // latest chapter
+              updated[idx] = { ...updated[idx], illustrationUrl: ilUrl };
+              chaptersRef.current = updated;
+              return updated;
+            });
           }
           setImageLoading(false);
           break;
+        }
 
         case "accessibility_text": {
           // Each segment becomes a new slide. Words are typed in the interval below.
@@ -357,13 +381,6 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => clearTimeout(t);
   }, [storyDone]);
 
-  useEffect(() => {
-    // Fallback for replay/legacy flows where illustration segment metadata is unavailable.
-    if (illustrationIndicatorTotal > 0) return;
-    if (slides.length === 0) return;
-    setIllustrationIndicatorTotal(slides.length);
-    setIllustrationIndicatorIndex(Math.min(slides.length, Math.max(1, currentSlideIdx + 1)));
-  }, [illustrationIndicatorTotal, slides.length, currentSlideIdx]);
 
   // ── Wand invitation every 30s ────────────────────────────────────────────────
 
@@ -391,20 +408,30 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     setShowInterruption(false);
     setIsPaused(false);
     setStoryBookState("NARRATING");
-    sendText("Continue the story");
   };
 
   const handleSelectChoice = useCallback(
-    (choice: { label: string; description: string }) => {
+    (choice: { label: string; description: string; story_direction?: string }) => {
       setIsPaused(false);
       setShowInterruption(false);
       setShowChoice(false);
-      setStoryBookState("NARRATING");
-      // Reset slide state for the new story branch
-      slidesRef.current = [];
-      currentSlideIdxRef.current = 0;
-      setSlides([]);
-      setCurrentSlideIdx(0);
+      setStoryBookState("IMAGE_LOADING");
+
+      // Slides accumulate across chapters so the user can swipe back to re-read.
+      // Record where the new chapter starts (= current end of the slides array).
+      const nextStart = slidesRef.current.length;
+      savedLatestSlideIdxRef.current = nextStart; // restore point when swiping back to latest
+      const newChapter: ChapterData = { startSlideIdx: nextStart, illustrationUrl: null };
+      const newChapters = [...chaptersRef.current, newChapter];
+      chaptersRef.current = newChapters;
+      const nextChapterIdx = newChapters.length - 1;
+      currentChapterIdxRef.current = nextChapterIdx;
+      setChapters(newChapters);
+      setCurrentChapterIdx(nextChapterIdx);
+
+      // Advance the active slide pointer to the start of the incoming chapter
+      currentSlideIdxRef.current = nextStart;
+      setCurrentSlideIdx(nextStart);
       setTypedCount(0);
       hasContentRef.current = false;
       setStoryDone(false);
@@ -413,17 +440,22 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setShowCompanionHint(false);
       setDiscoverIdleStage("none");
       setRevealAnswerSignal(0);
-      // Clear Discover data — new branch will deliver new segments + quiz
+      // Clear illustration canvas while new chapter loads
+      setCurrentIllustrationUrl(null);
+      // Clear Discover data — new branch delivers new segments + quiz
       setStorySegments([]);
       setStoryChoices(null);
       setQuizQuestions(null);
       setCurrentResearchFact(null);
       setTranscriptions([]);
       currentTranscriptionRef.current = "";
-      sendText(choice.label);
+      // Send the story direction so the orchestrator calls generate_story
+      // with the original research facts — no re-research needed.
+      const direction = choice.story_direction || choice.description || choice.label;
+      sendText(`STORY_CHOICE: ${direction}`);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sendText, setStoryBookState, setStorySegments, setStoryChoices, setQuizQuestions, setCurrentResearchFact],
+    [sendText, setStoryBookState, setStorySegments, setStoryChoices, setQuizQuestions, setCurrentResearchFact, setCurrentIllustrationUrl],
   );
 
   const jumpToSlide = useCallback(
@@ -439,6 +471,28 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setTypedCount(words);
     },
     [isReplay],
+  );
+
+  // Jump to a chapter by index — restores that chapter's illustration and
+  // pauses auto-advance when viewing a previous chapter (resume on latest).
+  const jumpToChapter = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(chaptersRef.current.length - 1, targetIdx));
+      if (clamped === currentChapterIdxRef.current) return;
+      const isLatest = clamped === chaptersRef.current.length - 1;
+      if (!isLatest) {
+        // Save current slide position so returning to latest restores it
+        savedLatestSlideIdxRef.current = currentSlideIdxRef.current;
+      }
+      currentChapterIdxRef.current = clamped;
+      setCurrentChapterIdx(clamped);
+      const chapter = chaptersRef.current[clamped];
+      const slideTarget = isLatest ? savedLatestSlideIdxRef.current : chapter.startSlideIdx;
+      jumpToSlide(slideTarget);
+      setCurrentIllustrationUrl(chapter.illustrationUrl);
+      setIsPaused(!isLatest);
+    },
+    [jumpToSlide, setCurrentIllustrationUrl],
   );
 
   // ── Derived ──────────────────────────────────────────────────────────────────
@@ -527,8 +581,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       <StoryIllustrationLayer
         illustrationUrl={currentIllustrationUrl}
         dimmed={overlayActive}
-        indicatorIndex={illustrationIndicatorIndex}
-        indicatorTotal={illustrationIndicatorTotal}
+        indicatorIndex={currentChapterIdx + 1}
+        indicatorTotal={chapters.length}
+        onSwipeLeft={currentChapterIdx < chapters.length - 1 ? () => jumpToChapter(currentChapterIdx + 1) : undefined}
+        onSwipeRight={currentChapterIdx > 0 ? () => jumpToChapter(currentChapterIdx - 1) : undefined}
       />
 
       {/* z5: Ambient particles */}
@@ -712,6 +768,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         isReplayMode={isReplay}
         onStoryEnd={() => onStoryEnd(isReplay)}
         wandInvitation={wandInvitation}
+        canUseWand={canUseWand}
       />
 
       {/* z50: Discover Panel — story recap + real facts + interactive quiz */}

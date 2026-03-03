@@ -37,9 +37,10 @@ async def audio_mode_session(
 ) -> None:
     """Bidi streaming session via Gemini Live API (native audio)."""
     # Phase 3: Set session context and create media queue
-    from sessions.context import current_user_id
+    from sessions.context import current_user_id, current_chapter_tracker
     current_session_id.set(session.id)
     current_user_id.set(user_id)
+    current_chapter_tracker.set({"count": 0, "max_chapters": 3})  # reset per session
     create_queue(session.id)
 
     run_config = RUN_CONFIG

@@ -29,9 +29,6 @@ IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gemini-2.0-flash-preview-image-generatio
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 MOCK_IMAGES = os.getenv("MOCK_IMAGES", "false").lower() in ("1", "true", "yes")
 
-# Max concurrent illustration tasks to avoid rate-limit bursts
-_semaphore = asyncio.Semaphore(2)
-
 # ── Palette for mock images — one colour per segment (wraps around) ──────────
 _MOCK_COLOURS = [
     (138, 43, 226),   # blueviolet
@@ -166,71 +163,70 @@ async def generate_and_queue_illustration(
         await _mock_illustration(session_id, topic, segment_index, total_segments, user_id, story_id)
         return
 
-    async with _semaphore:
-        try:
-            # Import here so the module loads without google-genai when mocking
-            from google import genai
-            from google.genai import types
+    try:
+        # Import here so the module loads without google-genai when mocking
+        from google import genai
+        from google.genai import types
 
-            prompt = _build_image_prompt(topic, child_name, segment_text, segment_index)
-            print(f"[Illustrator] 🖼️  Generating image for segment {segment_index + 1}/{total_segments}")
+        prompt = _build_image_prompt(topic, child_name, segment_text, segment_index)
+        print(f"[Illustrator] 🖼️  Generating image for segment {segment_index + 1}/{total_segments}")
 
-            client = genai.Client(api_key=GOOGLE_API_KEY)
+        client = genai.Client(api_key=GOOGLE_API_KEY)
 
-            response = await client.aio.models.generate_content(
-                model=IMAGE_MODEL,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_modalities=["TEXT", "IMAGE"],
-                ),
-            )
+        response = await client.aio.models.generate_content(
+            model=IMAGE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_modalities=["TEXT", "IMAGE"],
+            ),
+        )
 
-            image_data: bytes | None = None
-            alt_text: str = f"Illustration for {topic}, scene {segment_index + 1}"
+        image_data: bytes | None = None
+        alt_text: str = f"Illustration for {topic}, scene {segment_index + 1}"
 
-            if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
-                for part in response.candidates[0].content.parts:
-                    if part.inline_data and part.inline_data.mime_type and part.inline_data.mime_type.startswith("image"):
-                        image_data = part.inline_data.data
-                    elif part.text and part.text.strip():
-                        alt_text = part.text.strip()
+        if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
+            for part in response.candidates[0].content.parts:
+                if part.inline_data and part.inline_data.mime_type and part.inline_data.mime_type.startswith("image"):
+                    image_data = part.inline_data.data
+                elif part.text and part.text.strip():
+                    alt_text = part.text.strip()
 
-            if image_data:
-                is_r2_ok = False
-                r2_key = None
-                r2_url = None
-                
-                if r2.is_available() and user_id and story_id:
-                    r2_key = r2.illustration_key(user_id, str(story_id), segment_index)
-                    is_r2_ok = r2.upload_image(r2_key, image_data, "image/png")
-                    if is_r2_ok:
-                        r2_url = r2.get_public_url(r2_key)
-                        async with get_db() as db:
-                            if db and story_id:
-                                import uuid
-                                sid = uuid.UUID(story_id)
-                                await crud.save_illustration(db, story_id=sid, segment_index=segment_index, r2_key=r2_key, alt_text=alt_text)
-                                if segment_index == 0:
-                                    await crud.set_story_thumbnail(db, sid, r2_key)
+        if image_data:
+            is_r2_ok = False
+            r2_key = None
+            r2_url = None
 
-                media_msg = {
-                    "type": "illustration",
-                    "alt": alt_text,
-                    "segment_index": segment_index,
-                    "total_segments": total_segments,
-                    "mime_type": "image/png",
-                }
-                
-                if is_r2_ok and r2_url:
-                    media_msg["url"] = r2_url
-                else:
-                    media_msg["data"] = base64.b64encode(image_data).decode("utf-8")
+            if r2.is_available() and user_id and story_id:
+                r2_key = r2.illustration_key(user_id, str(story_id), segment_index)
+                is_r2_ok = r2.upload_image(r2_key, image_data, "image/png")
+                if is_r2_ok:
+                    r2_url = r2.get_public_url(r2_key)
+                    async with get_db() as db:
+                        if db and story_id:
+                            import uuid
+                            sid = uuid.UUID(story_id)
+                            await crud.save_illustration(db, story_id=sid, segment_index=segment_index, r2_key=r2_key, alt_text=alt_text)
+                            if segment_index == 0:
+                                await crud.set_story_thumbnail(db, sid, r2_key)
 
-                await push(session_id, media_msg)
-                print(f"[Illustrator] ✅ Image ready — segment {segment_index + 1} ({len(image_data):,} bytes)")
+            media_msg = {
+                "type": "illustration",
+                "alt": alt_text,
+                "segment_index": segment_index,
+                "total_segments": total_segments,
+                "mime_type": "image/png",
+            }
+
+            if is_r2_ok and r2_url:
+                media_msg["url"] = r2_url
             else:
-                print(f"[Illustrator] ⚠️  No image data returned for segment {segment_index + 1}")
+                media_msg["data"] = base64.b64encode(image_data).decode("utf-8")
 
-        except Exception as e:
-            # Graceful degradation — story continues without illustration
-            print(f"[Illustrator] ❌ Error for segment {segment_index + 1}: {e}")
+            await push(session_id, media_msg)
+            print(f"[Illustrator] ✅ Image ready — segment {segment_index + 1} ({len(image_data):,} bytes)")
+        else:
+            print(f"[Illustrator] ⚠️  No image data returned for segment {segment_index + 1}")
+
+    except Exception as e:
+        # Graceful degradation — story continues without illustration
+        print(f"[Illustrator] ❌ Error for segment {segment_index + 1}: {e}")

@@ -105,8 +105,8 @@ export type AmbientScene =
 export interface StoryChoiceOption {
   label: string;
   description: string;
-  image_prompt: string;
-  story_direction: string;
+  image_prompt?: string;
+  story_direction?: string;
 }
 
 // Incoming server messages

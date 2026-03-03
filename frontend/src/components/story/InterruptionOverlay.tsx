@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import CompanionPlaceholder from '../CompanionPlaceholder';
 import AudioWaveform from '../AudioWaveform';
 
-interface Choice { label: string; description: string; }
+interface Choice { label: string; description: string; story_direction?: string }
 
 interface Props {
   onDismiss: () => void;

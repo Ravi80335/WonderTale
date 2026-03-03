@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import CompanionPlaceholder from '../CompanionPlaceholder';
 
-export interface ChoiceOption { label: string; description: string }
+export interface ChoiceOption { label: string; description: string; story_direction?: string }
 
 const CHOICE_EMOJIS = ['🐋', '🏝️', '🐉', '🌲'];
 

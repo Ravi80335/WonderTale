@@ -32,6 +32,14 @@ current_story_id: contextvars.ContextVar[uuid.UUID | None] = contextvars.Context
     "current_story_id", default=None
 )
 
+# Mutable dict — shared by reference across all tool calls within the same session.
+# "count"       → chapters generated so far this session
+# "max_chapters" → subscription tier cap (1 for Basic, 3 for Plus)
+# Using a mutable dict ensures that asyncio task copies still point to the same object.
+current_chapter_tracker: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "current_chapter_tracker", default=None
+)
+
 async def inject_session_context(
     func: Callable[..., Any],
     session_id: str,
