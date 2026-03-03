@@ -1,7 +1,7 @@
 // screens/onboarding/ProfileSetup.tsx — Spec §4.2: Screen 1b
 // 3-step wizard: Name → Age → Interests
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import LottiePlayer from "../../components/LottiePlayer";
 import StarField from "../../components/StarField";
@@ -39,6 +39,7 @@ interface ProfileSetupProps {
 export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
   const { profile, updateProfile, signup } = useAuth();
   const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [shouldFocusNameInput, setShouldFocusNameInput] = useState(false);
   const [name, setName] = useState(profile.name);
   const [age, setAge] = useState<number>(profile.age);
   const [interests, setInterests] = useState<string[]>(profile.interests);
@@ -120,9 +121,15 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
             animate="center"
             exit="exit"
             transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
+            onAnimationStart={() => {
+              if (step === 0) setShouldFocusNameInput(false);
+            }}
+            onAnimationComplete={() => {
+              if (step === 0) setShouldFocusNameInput(true);
+            }}
             style={{ flex: 1, display: "flex", flexDirection: "column" }}
           >
-            {step === 0 && <StepName name={name} setName={setName} childName={name} />}
+            {step === 0 && <StepName name={name} setName={setName} childName={name} shouldFocus={shouldFocusNameInput} />}
             {step === 1 && <StepAge age={age} setAge={setAge} childName={profile.name} />}
             {step === 2 && <StepInterests interests={interests} setInterests={setInterests} childName={profile.name} />}
           </motion.div>
@@ -169,8 +176,30 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
 
 // ── Sub-steps ──────────────────────────────────────
 
-function StepName({ name, setName, childName }: { name: string; setName: (v: string) => void; childName: string }) {
+function StepName({
+  name,
+  setName,
+  childName,
+  shouldFocus,
+}: {
+  name: string;
+  setName: (v: string) => void;
+  childName: string;
+  shouldFocus: boolean;
+}) {
   void childName;
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!shouldFocus) return;
+
+    const focusTimeout = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 50);
+
+    return () => window.clearTimeout(focusTimeout);
+  }, [shouldFocus]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 32, paddingTop: 24 }}>
       <h2 style={{
@@ -180,11 +209,11 @@ function StepName({ name, setName, childName }: { name: string; setName: (v: str
         What's your name?
       </h2>
       <input
+        ref={inputRef}
         type="text"
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="Your name…"
-        autoFocus
         style={{
           width: '100%',
           background: 'var(--wt-bg-surface)',

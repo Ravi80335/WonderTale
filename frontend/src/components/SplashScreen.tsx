@@ -8,7 +8,12 @@ import mascotHandWaveUrl from "../assets/lottie/mascot_hand_wave.lottie?url";
 //
 // Hidden 0×0 LottiePlayer: forces DotLottie's WebAssembly module to initialise
 // during the 1.5s splash so it's ready the moment WelcomeScreen mounts.
-export default function SplashScreen() {
+interface SplashScreenProps {
+  onLottieReady?: () => void;
+  textFadeOut?: boolean;
+}
+
+export default function SplashScreen({ onLottieReady, textFadeOut = false }: SplashScreenProps) {
   return (
     <div
       style={{
@@ -18,7 +23,11 @@ export default function SplashScreen() {
       }}
     >
       {/* WASM warm-up — 0×0 canvas forces DotLottie to initialise during splash */}
-      <LottiePlayer src={mascotHandWaveUrl} style={{ position: "absolute", width: 0, height: 0, overflow: "hidden", pointerEvents: "none" }} />
+      <LottiePlayer
+        src={mascotHandWaveUrl}
+        onReady={onLottieReady}
+        style={{ position: "absolute", width: 0, height: 0, overflow: "hidden", pointerEvents: "none" }}
+      />
 
       {/* Gradient overlay — bottom-weighted so logo reads clearly */}
       <div
@@ -46,8 +55,12 @@ export default function SplashScreen() {
       >
         <motion.h1
           initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] }}
+          animate={{ opacity: textFadeOut ? 0 : 1, y: 0 }}
+          transition={
+            textFadeOut
+              ? { duration: 0.26, ease: [0.25, 0.46, 0.45, 0.94] }
+              : { delay: 0.5, duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] }
+          }
           style={{
             fontFamily: "var(--wt-font-display)",
             fontSize: 44,
@@ -63,8 +76,12 @@ export default function SplashScreen() {
 
         <motion.p
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.9, duration: 0.5 }}
+          animate={{ opacity: textFadeOut ? 0 : 1 }}
+          transition={
+            textFadeOut
+              ? { duration: 0.26, ease: [0.25, 0.46, 0.45, 0.94] }
+              : { delay: 0.9, duration: 0.5 }
+          }
           style={{
             fontFamily: "var(--wt-font-primary)",
             fontSize: 14,

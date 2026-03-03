@@ -13,7 +13,7 @@ import AmbientParticles from "../../components/AmbientParticles";
 import LottiePlayer from "../../components/LottiePlayer";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
 import InterruptionOverlay from "../../components/story/InterruptionOverlay";
-import _StoryCrystal from "../../components/story/StoryCrystal";
+import StoryCrystal from "../../components/story/StoryCrystal";
 import StoryIllustrationLayer from "../../components/story/StoryIllustrationLayer";
 import StoryTextPanel from "../../components/story/StoryTextPanel";
 import StoryControlsBar from "../../components/story/StoryControlsBar";
@@ -242,8 +242,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           break;
 
         case "quiz_data":
-          // Store quiz questions for the Discover panel (no overlay)
-          setQuizQuestions(msg.questions);
+          // Append new questions from each chapter (matches backend accumulation)
+          setQuizQuestions(quizQuestions ? [...quizQuestions, ...msg.questions] : msg.questions);
           break;
 
         case "subscription_info":
@@ -590,6 +590,29 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       {/* z5: Ambient particles */}
       <AmbientParticles theme={ambientTheme} count={30} />
 
+      {/* Orbiting loading dots — shown in illustration area until first segment arrives */}
+      <AnimatePresence>
+        {slides.length === 0 && !isReplay && (
+          <motion.div
+            key="crystal"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ duration: 0.4 }}
+            style={{
+              position: "fixed",
+              top: "25%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              zIndex: 2,
+              pointerEvents: "none",
+            }}
+          >
+            <StoryCrystal />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* z20: Companion Mini — 64px top-right, hides during overlays */}
       <motion.div
         style={{
@@ -728,6 +751,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
       {/* z10: Story Text Panel — slide-based word typing */}
       <StoryTextPanel
+        isWaiting={slides.length === 0 && !isReplay}
         currentSlideText={slides[currentSlideIdx] ?? ""}
         slideIndex={currentSlideIdx}
         totalSlides={slides.length}

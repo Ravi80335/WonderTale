@@ -28,6 +28,8 @@ interface Props {
   disableWordAnimation?: boolean;
   onInteractionStart?: () => void;
   onInteractionEnd?: () => void;
+  /** True while waiting for the first story segment — shows cursor in empty state */
+  isWaiting?: boolean;
 }
 
 const FACT_WORD_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
@@ -81,6 +83,7 @@ export default function StoryTextPanel({
   disableWordAnimation = false,
   onInteractionStart,
   onInteractionEnd,
+  isWaiting = false,
 }: Props) {
   const textScrollRef = useRef<HTMLDivElement | null>(null);
   const words = currentSlideText.split(/\s+/).filter(Boolean);
@@ -233,7 +236,7 @@ export default function StoryTextPanel({
                     <StreamingWord text={word} emotion={emotion} index={i} instant={disableWordAnimation} />{" "}
                   </span>
                 ))}
-                <MagicCursor visible={isTyping && !isPaused && !overlayOpen} />
+                <MagicCursor visible={(isTyping || (isWaiting && words.length === 0)) && !isPaused && !overlayOpen} />
                 <div style={{ height: 48 }} />
               </motion.div>
             </AnimatePresence>

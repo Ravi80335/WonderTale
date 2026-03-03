@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from './context/AppContext';
 import heroIllustration from './assets/hero-illustration.jpg';
@@ -27,6 +27,7 @@ export default function AppRouter() {
     setActiveStoryRouteId,
   } = useApp();
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
+  const [heroBgViewportHeight, setHeroBgViewportHeight] = useState<number | null>(null);
 
   const isHeroBgVisible = screen === "ONBOARDING";
 
@@ -34,19 +35,54 @@ export default function AppRouter() {
 
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
+  useEffect(() => {
+    if (!isHeroBgVisible) return;
+
+    const getViewportHeight = () => Math.round(window.visualViewport?.height ?? window.innerHeight);
+
+    const isEditableFocused = () => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active) return false;
+      const tag = active.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || active.isContentEditable;
+    };
+
+    const syncHeight = () => {
+      const nextHeight = getViewportHeight();
+      setHeroBgViewportHeight((prev) => {
+        if (prev === null) return nextHeight;
+        if (isEditableFocused() && nextHeight < prev) return prev;
+        return nextHeight;
+      });
+    };
+
+    syncHeight();
+
+    window.addEventListener("resize", syncHeight);
+    window.visualViewport?.addEventListener("resize", syncHeight);
+
+    return () => {
+      window.removeEventListener("resize", syncHeight);
+      window.visualViewport?.removeEventListener("resize", syncHeight);
+    };
+  }, [isHeroBgVisible]);
+
   return (
     <div style={{ position: "relative", minHeight: "100vh", background: "var(--wt-bg-primary)" }}>
       <AnimatePresence>
         {isHeroBgVisible && (
           <motion.div
             key="hero-bg"
-            initial={{ opacity: 0 }}
+            initial={false}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
             style={{
               position: "fixed",
-              inset: 0,
+              top: 0,
+              left: 0,
+              width: "100vw",
+              height: heroBgViewportHeight ? `${heroBgViewportHeight}px` : "100vh",
               zIndex: 0,
               backgroundImage: `url(${heroIllustration})`,
               backgroundSize: "cover",
@@ -62,7 +98,7 @@ export default function AppRouter() {
         {screen === "ONBOARDING" && (
           <motion.div
             key="onboarding"
-            initial={{ opacity: 0 }}
+            initial={false}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4 }}
