@@ -97,8 +97,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [storyIllustrations, setStoryIllustrations] = useState<string[]>([]);
   const [storyChapters, setStoryChapters] = useState<{ chapterIndex: number; startSegmentIndex: number }[]>([]);
 
-  console.log("screen: ", screen);
-
   // Initial load from API
   useEffect(() => {
     if (!userId || isFirstLaunch) return;

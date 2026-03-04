@@ -133,13 +133,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // swiping back to the latest chapter restores where they were.
   // In replay mode, pre-seed with the last chapter's starting slide so the first
   // swipe to the latest chapter shows its beginning rather than slide 0.
-  const savedLatestSlideIdxRef = useRef(
-    _initialChapters.length > 1 ? _initialChapters[_initialChapters.length - 1].startSlideIdx : 0
-  );
+  const savedLatestSlideIdxRef = useRef(_initialChapters.length > 1 ? _initialChapters[_initialChapters.length - 1].startSlideIdx : 0);
   const [isStoryPanelInteracting, setIsStoryPanelInteracting] = useState(false);
   // Ref that always mirrors quizQuestions — avoids stale closure in the WS message handler
   const quizQuestionsRef = useRef(quizQuestions);
-  useEffect(() => { quizQuestionsRef.current = quizQuestions; }, [quizQuestions]);
+  useEffect(() => {
+    quizQuestionsRef.current = quizQuestions;
+  }, [quizQuestions]);
   const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
   const [companionWaveDone, setCompanionWaveDone] = useState(true);
   const [companionInnocence, setCompanionInnocence] = useState(false);
@@ -164,23 +164,58 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
-  useEffect(() => {
-    if (!isReplay || storySegments.length === 0) return;
+  const hasHydratedReplayRef = useRef(false);
 
+  // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
+  // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
+  useEffect(() => {
+    if (!isReplay || storySegments.length === 0 || hasHydratedReplayRef.current) return;
+
+    // During page refresh, storySegments is set before storyChapters/storyIllustrations are populated
+    // by useRouteScreenSync. Wait until they have values to avoid hydrating empty chapters.
+    // If a story truly has no illustrations, this might loop forever, but WonderTale stories always
+    // have at least a thumbnail, so storyIllustrations will have at least 1 item.
+    if (storyIllustrations.length === 0) return;
+
+    hasHydratedReplayRef.current = true;
     slidesRef.current = storySegments;
-    hasContentRef.current = true;
     setSlides(storySegments);
     setStoryBookState("NARRATING");
     setImageLoading(false);
 
+    // Rebuild chapters from hydrated replay data
+    let newChapters: ChapterData[] = [{ startSlideIdx: 0, illustrationUrl: null }];
+    if (storyChapters.length > 0 && storyIllustrations.length > 0) {
+      newChapters = storyChapters.map((ch) => ({
+        startSlideIdx: ch.startSegmentIndex,
+        illustrationUrl: storyIllustrations[ch.startSegmentIndex] || null,
+      }));
+    } else if (storyIllustrations.length > 0) {
+      const result: ChapterData[] = [];
+      storyIllustrations.forEach((url, i) => {
+        if (url) result.push({ startSlideIdx: i, illustrationUrl: url });
+      });
+      if (result.length > 0) newChapters = result;
+    }
+
+    chaptersRef.current = newChapters;
+    setChapters(newChapters);
+    currentChapterIdxRef.current = 0;
+    setCurrentChapterIdx(0);
+
     const firstWords = storySegments[0].split(/\s+/).filter(Boolean).length;
     currentSlideIdxRef.current = 0;
     setCurrentSlideIdx(0);
+    // Initialize savedLatestSlideIdxRef to the start of the latest chapter so
+    // that swiping forward lands at the chapter's first segment, not slide 0
+    // (default) or the very last slide.
+    savedLatestSlideIdxRef.current = newChapters[newChapters.length - 1].startSlideIdx;
     setTypedCount(firstWords);
     setStoryDone(false);
     setShowEndButton(false);
     setIsReplayAutoAdvancePaused(false);
-  }, [isReplay, storySegments, setStoryBookState]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReplay, storySegments, storyChapters, storyIllustrations]);
 
   // Refresh/deep-link replay can hydrate illustration/text without WS events.
   // Ensure the crystal loader does not remain stuck waiting for tool_result/illustration messages.
@@ -413,7 +448,6 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => clearTimeout(t);
   }, [storyDone]);
 
-
   // ── Wand invitation every 30s ────────────────────────────────────────────────
 
   useEffect(() => {
@@ -501,8 +535,24 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setCurrentSlideIdx(clamped);
       const words = slidesRef.current[clamped]?.split(/\s+/).filter(Boolean).length ?? 0;
       setTypedCount(words);
+
+      // Sync chapter state when navigating segments
+      let nextChapterIdx = 0;
+      for (let i = chaptersRef.current.length - 1; i >= 0; i--) {
+        if (clamped >= chaptersRef.current[i].startSlideIdx) {
+          nextChapterIdx = i;
+          break;
+        }
+      }
+      if (nextChapterIdx !== currentChapterIdxRef.current) {
+        currentChapterIdxRef.current = nextChapterIdx;
+        setCurrentChapterIdx(nextChapterIdx);
+        setCurrentIllustrationUrl(chaptersRef.current[nextChapterIdx].illustrationUrl);
+        const isLatest = nextChapterIdx === chaptersRef.current.length - 1;
+        setIsPaused(!isLatest);
+      }
     },
-    [isReplay],
+    [isReplay, chapters, setCurrentIllustrationUrl],
   );
 
   // Jump to a chapter by index — restores that chapter's illustration and
@@ -516,15 +566,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         // Save current slide position so returning to latest restores it
         savedLatestSlideIdxRef.current = currentSlideIdxRef.current;
       }
-      currentChapterIdxRef.current = clamped;
-      setCurrentChapterIdx(clamped);
       const chapter = chaptersRef.current[clamped];
-      const slideTarget = isLatest ? savedLatestSlideIdxRef.current : chapter.startSlideIdx;
+      // Swipe always lands at the chapter's own start segment.
+      // Exception: in replay mode when returning to the latest chapter we
+      // restore where the user left off (clamped to at least the chapter start).
+      const slideTarget = isLatest && isReplay ? Math.max(savedLatestSlideIdxRef.current, chapter.startSlideIdx) : chapter.startSlideIdx;
       jumpToSlide(slideTarget);
-      setCurrentIllustrationUrl(chapter.illustrationUrl);
-      setIsPaused(!isLatest);
     },
-    [jumpToSlide, setCurrentIllustrationUrl],
+    [jumpToSlide, isReplay],
   );
 
   // Swipe-to-chapter — react-swipeable handles passive listener & scroll conflicts
@@ -540,7 +589,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     delta: 55,
     preventScrollOnSwipe: true,
     trackTouch: true,
-    trackMouse: false,
+    trackMouse: true,
   });
 
   // ── Derived ──────────────────────────────────────────────────────────────────
@@ -549,9 +598,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const overlayActive = showInterruption || showChoice;
   const activeDiscoverHint = showDiscover ? (quizQuestions?.[discoverQuestionIdx]?.hint ?? null) : null;
   const activeDiscoverQuestion = showDiscover ? (quizQuestions?.[discoverQuestionIdx] ?? null) : null;
-  const activeDiscoverAnswer = activeDiscoverQuestion
-    ? activeDiscoverQuestion.options[activeDiscoverQuestion.answer_idx]
-    : null;
+  const activeDiscoverAnswer = activeDiscoverQuestion ? activeDiscoverQuestion.options[activeDiscoverQuestion.answer_idx] : null;
   // Keep the bubble visible while the innocence animation plays even after
   // isDiscoverQuestionAnswered becomes true (answer was just revealed).
   const shouldShowCompanionBubble =
@@ -626,7 +673,15 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   return (
     <div
       {...swipeHandlers}
-      style={{ position: "fixed", inset: 0, background: "var(--wt-bg-story)", overflow: "hidden", touchAction: "pan-y" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "var(--wt-bg-story)",
+        overflow: "hidden",
+        touchAction: "pan-y",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+      }}
     >
       {/* z1: Full-bleed illustration */}
       <StoryIllustrationLayer

@@ -18,6 +18,8 @@ export function useRouteScreenSync(screen: AppScreen) {
     setCurrentIllustrationUrl,
     setCurrentStoryTopic,
     setIsReplaySession,
+    setStoryIllustrations,
+    setStoryChapters,
   } = useApp();
   const { userId } = useAuth();
   const location = useLocation();
@@ -59,6 +61,8 @@ export function useRouteScreenSync(screen: AppScreen) {
         setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
         setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], details.thumbnailUrl));
         setCurrentStoryTopic(details.title);
+        setStoryIllustrations(details.illustrations ?? []);
+        setStoryChapters(details.chapters ?? []);
         setIsReplaySession(true);
       } catch (err) {
         console.error("Failed to hydrate story from route", err);
@@ -81,6 +85,8 @@ export function useRouteScreenSync(screen: AppScreen) {
     setCurrentIllustrationUrl,
     setCurrentStoryTopic,
     setIsReplaySession,
+    setStoryIllustrations,
+    setStoryChapters,
   ]);
 
   useEffect(() => {
