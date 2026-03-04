@@ -29,6 +29,10 @@ def apply_profile(
         logger.warning("Profile has no name — skipping greeting injection")
         return None
 
+    if msg.get("is_resume"):
+        logger.info("Skipping profile greeting for resumed session")
+        return None
+
     context_parts = [f"The child's name is {profile['name']}."]
     if profile.get("age"):
         context_parts.append(f"They are {profile['age']} years old.")

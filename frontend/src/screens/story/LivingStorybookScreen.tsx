@@ -62,11 +62,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     quizQuestions,
     setQuizQuestions,
     isReplaySession,
+    setIsReplaySession,
+    activeStoryRouteId,
+    currentStoryTopic,
     storyIllustrations,
     storyChapters,
   } = useApp();
 
-  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler } = useSession();
+  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext } = useSession();
   const { subscription, handleSubscriptionUpdate } = useSubscription();
 
   // Wand (story branching) is a Plus-only feature. When subscription is null
@@ -146,6 +149,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   // If we came from a replay, the context explicitly marks it as isReplaySession.
   const isReplay = isReplaySession;
+  // Remember if we started as a replay so we can route back to the library when the story finishes,
+  // even after isReplaySession becomes false during a continuation.
+  const startedAsReplayRef = useRef(isReplaySession);
   const [storyDone, setStoryDone] = useState(false);
   const [showEndButton, setShowEndButton] = useState(false);
 
@@ -515,13 +521,47 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setCurrentResearchFact(null);
       setTranscriptions([]);
       currentTranscriptionRef.current = "";
-      // Send the story direction so the orchestrator calls generate_story
-      // with the original research facts — no re-research needed.
+
       const direction = choice.story_direction || choice.description || choice.label;
-      sendText(`STORY_CHOICE: ${direction}`);
+
+      if (isReplay) {
+        // ── Replay continuation ──────────────────────────────────────────────
+        // No active WS session exists in replay mode. Start a new text-mode
+        // session, inject prior story context so the backend treats this as
+        // a continuation, then fire STORY_CHOICE once the WS connects.
+        const chaptersDone = chaptersRef.current.length - 1; // all but the new one just pushed
+        const totalSegments = slidesRef.current.length; // segments accumulated so far
+        if (activeStoryRouteId) {
+          sendResumeContext(activeStoryRouteId, chaptersDone, totalSegments);
+        }
+        // Flip to live mode so auto-advance, wand invitation, etc. activate.
+        setIsReplaySession(false);
+        // Start the session. SessionContext sees it's a resume and will automatically
+        // send STORY_CHOICE: {topic} after sending the resume context payload.
+        startSession(direction, "text");
+      } else {
+        // ── Live mode (normal path) ──────────────────────────────────────────
+        // Send the story direction so the orchestrator calls generate_story
+        // with the original research facts — no re-research needed.
+        sendText(`STORY_CHOICE: ${direction}`);
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sendText, setStoryBookState, setStorySegments, setStoryChoices, setQuizQuestions, setCurrentResearchFact, setCurrentIllustrationUrl],
+    [
+      isReplay,
+      activeStoryRouteId,
+      currentStoryTopic,
+      sendText,
+      sendResumeContext,
+      startSession,
+      setIsReplaySession,
+      setStoryBookState,
+      setStorySegments,
+      setStoryChoices,
+      setQuizQuestions,
+      setCurrentResearchFact,
+      setCurrentIllustrationUrl,
+    ],
   );
 
   const jumpToSlide = useCallback(
@@ -895,7 +935,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         onWand={handleWand}
         showEndButton={showEndButton}
         isReplayMode={isReplay}
-        onStoryEnd={() => onStoryEnd(isReplay)}
+        onStoryEnd={() => onStoryEnd(startedAsReplayRef.current)}
         wandInvitation={wandInvitation}
         canUseWand={canUseWand}
       />

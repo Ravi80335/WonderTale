@@ -16,7 +16,8 @@ export interface WebSocketHook {
   connect: (resumeToken?: string, mode?: "audio" | "text") => void;
   disconnect: () => void;
   sendText: (text: string) => void;
-  sendProfile: (profile: WsClientMessage & { type: "profile" }) => void;
+  sendRaw: (payload: Record<string, unknown>) => void;
+  sendProfile: (profile: WsClientMessage & { type: "profile"; is_resume?: boolean }) => void;
   sendAudio: (pcmChunk: ArrayBuffer) => void;
   isThinking: boolean;
   isAgentSpeaking: boolean;
@@ -117,9 +118,16 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
     }
   }, []);
 
-  const sendProfile = useCallback((profile: WsClientMessage & { type: "profile" }) => {
+  const sendProfile = useCallback((profile: WsClientMessage & { type: "profile"; is_resume?: boolean }) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(profile));
+    }
+  }, []);
+
+  /** Send any raw JSON payload directly (no {type:'text'} wrapping). */
+  const sendRaw = useCallback((payload: Record<string, unknown>) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(payload));
     }
   }, []);
 
@@ -134,6 +142,7 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
     connect,
     disconnect,
     sendText,
+    sendRaw,
     sendProfile,
     sendAudio,
     isThinking,

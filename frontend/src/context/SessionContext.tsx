@@ -44,7 +44,7 @@ interface SessionContextValue {
   /** True once the WebSocket handshake is complete. */
   isConnected: boolean;
   /** 'audio' = Gemini Live bidi; 'text' = text-only agent. */
-  sessionMode: 'audio' | 'text';
+  sessionMode: "audio" | "text";
   /**
    * The agent's opening excitement sentence, accumulated from transcription
    * events that arrive while the session is still CONNECTING (i.e. before
@@ -59,7 +59,7 @@ interface SessionContextValue {
    * mode='audio' → Gemini Live bidi; user speaks topic into the live session.
    * mode='text'  → text-only agent; topic sent as a text turn automatically.
    */
-  startSession: (topic: string, mode: 'audio' | 'text') => void;
+  startSession: (topic: string, mode: "audio" | "text") => void;
   /** Disconnect and reset all story state. Call from App.tsx on story end. */
   endSession: () => void;
 
@@ -69,6 +69,14 @@ interface SessionContextValue {
   sendAudio: (pcm: ArrayBuffer) => void;
   /** Stop audio playback immediately (barge-in / interruption). */
   stopAudio: () => void;
+
+  /**
+   * Queue a story_resume context message to be sent right after the profile
+   * turn — restores the chapter tracker so the backend treats the next
+   * generate_story call as a continuation rather than a fresh story.
+   * Must be called before startSession resolves (i.e. before WS connects).
+   */
+  sendResumeContext: (storyId: string, chaptersDone: number, totalSegments: number) => void;
 
   /**
    * Register a handler for all backend WS messages.
@@ -90,13 +98,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
-  const [sessionStatus, setSessionStatus] = useState<SessionStatus>('IDLE');
-  const [greeting,      setGreeting]      = useState('');
-  const greetingRef = useRef('');
-  const [sessionMode, setSessionMode] = useState<'audio' | 'text'>('audio');
+  const [sessionStatus, setSessionStatus] = useState<SessionStatus>("IDLE");
+  const [greeting, setGreeting] = useState("");
+  const greetingRef = useRef("");
+  const [sessionMode, setSessionMode] = useState<"audio" | "text">("audio");
   // Ref mirror lets the WS message handler read the latest status without a
   // stale closure (the handler function is recreated on each render).
-  const statusRef = useRef<SessionStatus>('IDLE');
+  const statusRef = useRef<SessionStatus>("IDLE");
 
   const updateStatus = useCallback((s: SessionStatus) => {
     statusRef.current = s;
@@ -105,22 +113,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ── Resume token ────────────────────────────────────────────────────────────
 
-  const resumeTokenRef = useRef<string | null>(
-    sessionStorage.getItem('wondertale_resume_token'),
-  );
+  const resumeTokenRef = useRef<string | null>(sessionStorage.getItem("wondertale_resume_token"));
 
   // ── Pending init ────────────────────────────────────────────────────────────
 
   const pendingTopicRef = useRef<string | null>(null);
-  const pendingModeRef  = useRef<'audio' | 'text'>('audio');
-  const hasSentInitRef  = useRef(false);
+  const pendingModeRef = useRef<"audio" | "text">("audio");
+  const hasSentInitRef = useRef(false);
+  // Holds the story_resume payload to flush right after profile in replay-continuation.
+  const pendingResumeRef = useRef<{ storyId: string; chaptersDone: number; totalSegments: number } | null>(null);
   // Always reflects the latest profile without being a useCallback dep.
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
   // ── Message routing ─────────────────────────────────────────────────────────
 
-  const bufferedMsgsRef   = useRef<WsServerMessage[]>([]);
+  const bufferedMsgsRef = useRef<WsServerMessage[]>([]);
   const messageHandlerRef = useRef<((msg: WsServerMessage) => void) | null>(null);
 
   // ── Audio playback ──────────────────────────────────────────────────────────
@@ -136,8 +144,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // StoryTransitionScreen even after VoiceInputScreen has unmounted.
     // We only capture transcriptions that arrive before research_topic completes
     // (CONNECTING phase) — that window contains exactly the greeting sentence.
-    if (msg.type === 'transcription' && msg.text && statusRef.current === 'CONNECTING') {
-      greetingRef.current += msg.text + ' ';
+    if (msg.type === "transcription" && msg.text && statusRef.current === "CONNECTING") {
+      greetingRef.current += msg.text + " ";
       setGreeting(greetingRef.current.trim());
     }
 
@@ -145,10 +153,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // is done.  Waiting for research_topic tool_result means the long API wait
     // (10+ s) stays on VoiceInputScreen while the companion animates, and the
     // transition animation plays while story generation is already underway.
-    if (statusRef.current === 'CONNECTING') {
-      if (msg.type === 'tool_result' && msg.name === 'research_topic') {
-        statusRef.current = 'ACTIVE';
-        setSessionStatus('ACTIVE');
+    if (statusRef.current === "CONNECTING") {
+      if (msg.type === "tool_result" && msg.name === "research_topic") {
+        statusRef.current = "ACTIVE";
+        setSessionStatus("ACTIVE");
       }
     }
 
@@ -160,9 +168,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCurrentIllustrationUrl(msg.data);
       }
     }
-    if (msg.type === 'session_resumption' && msg.token) {
+    if (msg.type === "session_resumption" && msg.token) {
       resumeTokenRef.current = msg.token;
-      sessionStorage.setItem('wondertale_resume_token', msg.token);
+      sessionStorage.setItem("wondertale_resume_token", msg.token);
     }
 
     // Route to registered screen handler, or buffer
@@ -175,24 +183,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ── WS hook ──────────────────────────────────────────────────────────────────
 
-  const {
-    isConnected,
-    connect,
-    disconnect,
-    sendText,
-    sendProfile,
-    sendAudio,
-  } = useWebSocket({ onAudioData: enqueueChunk, onMessage: handleWsMessage });
+  const { isConnected, connect, disconnect, sendText, sendRaw, sendProfile, sendAudio } = useWebSocket({
+    onAudioData: enqueueChunk,
+    onMessage: handleWsMessage,
+  });
 
   // ── Send profile + topic once WS is open ────────────────────────────────────
 
   useEffect(() => {
-    if (!isConnected || statusRef.current !== 'CONNECTING' || hasSentInitRef.current) return;
+    if (!isConnected || statusRef.current !== "CONNECTING" || hasSentInitRef.current) return;
     hasSentInitRef.current = true;
 
     const p = profileRef.current;
     sendProfile({
-      type: 'profile',
+      type: "profile",
+      is_resume: !!pendingResumeRef.current,
       profile: {
         name: p.name,
         age: p.age,
@@ -203,10 +208,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     // Text mode only: send the topic as a text turn.
     // Audio mode: user speaks their topic directly into the Gemini Live session.
-    if (pendingModeRef.current === 'text') {
+    if (pendingModeRef.current === "text") {
       const topic = pendingTopicRef.current;
+      const resume = pendingResumeRef.current;
       const t = setTimeout(() => {
-        if (topic) sendText(`Tell me a story about ${topic}`);
+        // If a resume context was queued (replay continuation), send it first
+        // so the backend chapter tracker is restored before the choice text arrives.
+        if (resume) {
+          sendRaw({
+            type: "story_resume",
+            story_id: resume.storyId,
+            chapters_done: resume.chaptersDone,
+            total_segments: resume.totalSegments,
+          });
+          pendingResumeRef.current = null;
+        }
+        if (topic) {
+          if (resume) {
+            sendText(`STORY_CHOICE: ${topic}`);
+          } else {
+            sendText(`Tell me a story about ${topic}`);
+          }
+        }
       }, 500);
       return () => clearTimeout(t);
     }
@@ -215,58 +238,60 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ── Public API ───────────────────────────────────────────────────────────────
 
-  const startSession = useCallback((topic: string, mode: 'audio' | 'text') => {
-    // Reset per-session routing state.
-    // NOTE: do NOT clear messageHandlerRef here — VoiceInputScreen registers its
-    // handler before startSession is called (via setTimeout delay) so it can
-    // capture the greeting transcription while still on that screen.
-    // endSession() already cleared the handler from any prior session.
-    bufferedMsgsRef.current   = [];
-    hasSentInitRef.current    = false;
-    greetingRef.current       = '';
-    pendingTopicRef.current   = topic;
-    pendingModeRef.current    = mode;
-    setGreeting('');
-    setSessionMode(mode);
-    updateStatus('CONNECTING');
-    connect(resumeTokenRef.current ?? undefined, mode);
-  }, [connect, updateStatus]);
+  const startSession = useCallback(
+    (topic: string, mode: "audio" | "text") => {
+      // Reset per-session routing state.
+      // NOTE: do NOT clear messageHandlerRef here — VoiceInputScreen registers its
+      // handler before startSession is called (via setTimeout delay) so it can
+      // capture the greeting transcription while still on that screen.
+      // endSession() already cleared the handler from any prior session.
+      bufferedMsgsRef.current = [];
+      hasSentInitRef.current = false;
+      greetingRef.current = "";
+      pendingTopicRef.current = topic;
+      pendingModeRef.current = mode;
+      // Note: pendingResumeRef is NOT cleared here — it may have been set by
+      // sendResumeContext() before startSession is called for replay continuation.
+      setGreeting("");
+      setSessionMode(mode);
+      updateStatus("CONNECTING");
+      connect(resumeTokenRef.current ?? undefined, mode);
+    },
+    [connect, updateStatus],
+  );
+
+  const sendResumeContext = useCallback((storyId: string, chaptersDone: number, totalSegments: number) => {
+    pendingResumeRef.current = { storyId, chaptersDone, totalSegments };
+  }, []);
 
   const endSession = useCallback(() => {
     disconnect();
-    updateStatus('IDLE');
-    hasSentInitRef.current    = false;
-    bufferedMsgsRef.current   = [];
+    updateStatus("IDLE");
+    hasSentInitRef.current = false;
+    bufferedMsgsRef.current = [];
     messageHandlerRef.current = null;
-    pendingTopicRef.current   = null;
-    greetingRef.current       = '';
-    setGreeting('');
+    pendingTopicRef.current = null;
+    greetingRef.current = "";
+    setGreeting("");
     // Clear resume token — next story starts a fresh session
     resumeTokenRef.current = null;
-    sessionStorage.removeItem('wondertale_resume_token');
+    sessionStorage.removeItem("wondertale_resume_token");
     // Reset AppContext story data so next session starts clean
     setCurrentIllustrationUrl(null);
     setCurrentResearchFact(null);
     setStorySegments([]);
     setStoryChoices(null);
     setQuizQuestions(null);
-  }, [
-    disconnect, updateStatus,
-    setCurrentIllustrationUrl, setCurrentResearchFact,
-    setStorySegments, setStoryChoices, setQuizQuestions,
-  ]);
+  }, [disconnect, updateStatus, setCurrentIllustrationUrl, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions]);
 
-  const setMessageHandler = useCallback(
-    (handler: ((msg: WsServerMessage) => void) | null) => {
-      messageHandlerRef.current = handler;
-      // Flush any messages that arrived before this screen mounted
-      if (handler && bufferedMsgsRef.current.length > 0) {
-        const flushed = bufferedMsgsRef.current.splice(0);
-        flushed.forEach(m => handler(m));
-      }
-    },
-    [],
-  );
+  const setMessageHandler = useCallback((handler: ((msg: WsServerMessage) => void) | null) => {
+    messageHandlerRef.current = handler;
+    // Flush any messages that arrived before this screen mounted
+    if (handler && bufferedMsgsRef.current.length > 0) {
+      const flushed = bufferedMsgsRef.current.splice(0);
+      flushed.forEach((m) => handler(m));
+    }
+  }, []);
 
   return (
     <SessionCtx.Provider
@@ -281,6 +306,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sendAudio,
         stopAudio,
         setMessageHandler,
+        sendResumeContext,
       }}
     >
       {children}

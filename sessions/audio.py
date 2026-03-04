@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import traceback
+import uuid
 
 from fastapi import WebSocket, WebSocketDisconnect
 from google.adk.agents import RunConfig
@@ -87,6 +88,27 @@ async def audio_mode_session(
 
                     elif msg_type == "profile":
                         apply_profile(session, msg, live_queue)
+
+                    elif msg_type == "story_resume":
+                        # Restore chapter tracker for continuation from replay mode.
+                        # The tracker is a mutable dict stored in a ContextVar;
+                        # we mutate it in-place so the downstream tool calls see it.
+                        try:
+                            from sessions.context import current_chapter_tracker
+                            chapters_done = int(msg.get("chapters_done", 1))
+                            story_id_str  = msg.get("story_id")
+                            total_segs    = int(msg.get("total_segments", 0))
+                            tracker = current_chapter_tracker.get()
+                            if tracker is not None:
+                                tracker["count"]          = chapters_done
+                                tracker["story_id"]       = uuid.UUID(story_id_str) if story_id_str else None
+                                tracker["total_segments"] = total_segs
+                            logger.info(
+                                "Story resume context applied [story=%s chapters=%d segs=%d]",
+                                story_id_str, chapters_done, total_segs,
+                            )
+                        except Exception as e:
+                            logger.error("story_resume parse error: %s", e)
 
         except WebSocketDisconnect:
             logger.info("Client disconnected (upstream)")
