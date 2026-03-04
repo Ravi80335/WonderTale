@@ -1,0 +1,87 @@
+// hooks/useAudioCapture.ts — 16kHz PCM mic via AudioWorklet
+// TODO: ElevenLabs word-level timestamp sync
+
+import { useRef, useState, useCallback } from 'react';
+
+// ── VAD constants ─────────────────────────────────────────────────────────────
+// amplitude is mean-absolute Float32 (0–1) from the worklet.
+// Room noise is ~0.001–0.005; quiet speech starts around 0.01–0.02.
+const SILENCE_THRESHOLD = 0.01;
+// How long to keep sending after speech drops below threshold (ms).
+// Prevents clipping word endings and inter-word silences.
+const SPEECH_HOLD_MS = 400;
+
+export interface AudioCaptureHook {
+  isCapturing: boolean;
+  amplitude: number; // 0–1, for waveform visualisation
+  startCapture: (onChunk: (chunk: ArrayBuffer) => void) => Promise<void>;
+  stopCapture: () => void;
+}
+
+export function useAudioCapture(): AudioCaptureHook {
+  const ctxRef = useRef<AudioContext | null>(null);
+  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const lastSpeechRef = useRef<number>(0); // timestamp of last above-threshold frame
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [amplitude, setAmplitude] = useState(0);
+
+  const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void) => {
+    if (isCapturing) return;
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        sampleRate: 16000,
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    streamRef.current = stream;
+
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    ctxRef.current = ctx;
+
+    // Load worklet (placed in /public/audio-capture-worklet.js)
+    await ctx.audioWorklet.addModule('/audio-capture-worklet.js');
+
+    const source = ctx.createMediaStreamSource(stream);
+    const workletNode = new AudioWorkletNode(ctx, 'audio-capture-processor');
+    workletNodeRef.current = workletNode;
+
+    workletNode.port.onmessage = (e: MessageEvent) => {
+      const { pcm, amplitude: amp } = e.data as { pcm: ArrayBuffer; amplitude: number };
+      setAmplitude(amp);
+
+      const now = Date.now();
+      if (amp >= SILENCE_THRESHOLD) {
+        // Active speech — update hold timer and send
+        lastSpeechRef.current = now;
+        onChunk(pcm);
+      } else if (now - lastSpeechRef.current < SPEECH_HOLD_MS) {
+        // Just below threshold but within hold window — keep sending
+        // so word endings and inter-word gaps aren't clipped
+        onChunk(pcm);
+      }
+      // else: true silence — drop this frame
+    };
+
+    // Connect source → worklet only (NOT to destination — avoid mic echo)
+    source.connect(workletNode);
+    setIsCapturing(true);
+  }, [isCapturing]);
+
+  const stopCapture = useCallback(() => {
+    workletNodeRef.current?.disconnect();
+    workletNodeRef.current = null;
+    ctxRef.current?.close();
+    ctxRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setIsCapturing(false);
+    setAmplitude(0);
+  }, []);
+
+  return { isCapturing, amplitude, startCapture, stopCapture };
+}

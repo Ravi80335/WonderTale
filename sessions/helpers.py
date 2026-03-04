@@ -2,8 +2,12 @@
 WonderTale — Shared Session Helpers
 """
 
+import logging
+
 from google.adk.agents.live_request_queue import LiveRequestQueue
 from google.genai import types
+
+logger = logging.getLogger(__name__)
 
 
 def apply_profile(
@@ -16,9 +20,17 @@ def apply_profile(
     """
     profile = msg.get("profile", {})
     session.state["child_profile"] = profile
-    print(f"[Session] Child profile updated: {profile.get('name', 'unknown')}")
+    name = profile.get("name", "unknown")
+    age = profile.get("age")
+    interests = profile.get("interests", [])
+    logger.info("Child profile applied [name=%s age=%s interests=%s]", name, age, interests)
 
     if not profile.get("name"):
+        logger.warning("Profile has no name — skipping greeting injection")
+        return None
+
+    if msg.get("is_resume"):
+        logger.info("Skipping profile greeting for resumed session")
         return None
 
     context_parts = [f"The child's name is {profile['name']}."]

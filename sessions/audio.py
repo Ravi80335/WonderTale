@@ -12,7 +12,9 @@ Phase 3 additions:
 
 import asyncio
 import json
+import logging
 import traceback
+import uuid
 
 from fastapi import WebSocket, WebSocketDisconnect
 from google.adk.agents import RunConfig
@@ -25,6 +27,8 @@ from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
 
+logger = logging.getLogger(__name__)
+
 
 async def audio_mode_session(
     ws: WebSocket,
@@ -34,7 +38,10 @@ async def audio_mode_session(
 ) -> None:
     """Bidi streaming session via Gemini Live API (native audio)."""
     # Phase 3: Set session context and create media queue
+    from sessions.context import current_user_id, current_chapter_tracker
     current_session_id.set(session.id)
+    current_user_id.set(user_id)
+    current_chapter_tracker.set({"count": 0, "max_chapters": 3})  # reset per session
     create_queue(session.id)
 
     run_config = RUN_CONFIG
@@ -48,7 +55,7 @@ async def audio_mode_session(
                 handle=resume_token,
             ),
         )
-        print(f"[Audio] Resuming session with token: {resume_token[:20]}...")
+        logger.info("Resuming audio session [token=%s...]", resume_token[:20])
 
     live_queue = LiveRequestQueue()
 
@@ -82,11 +89,31 @@ async def audio_mode_session(
                     elif msg_type == "profile":
                         apply_profile(session, msg, live_queue)
 
+                    elif msg_type == "story_resume":
+                        # Restore chapter tracker for continuation from replay mode.
+                        # The tracker is a mutable dict stored in a ContextVar;
+                        # we mutate it in-place so the downstream tool calls see it.
+                        try:
+                            from sessions.context import current_chapter_tracker
+                            chapters_done = int(msg.get("chapters_done", 1))
+                            story_id_str  = msg.get("story_id")
+                            total_segs    = int(msg.get("total_segments", 0))
+                            tracker = current_chapter_tracker.get()
+                            if tracker is not None:
+                                tracker["count"]          = chapters_done
+                                tracker["story_id"]       = uuid.UUID(story_id_str) if story_id_str else None
+                                tracker["total_segments"] = total_segs
+                            logger.info(
+                                "Story resume context applied [story=%s chapters=%d segs=%d]",
+                                story_id_str, chapters_done, total_segs,
+                            )
+                        except Exception as e:
+                            logger.error("story_resume parse error: %s", e)
+
         except WebSocketDisconnect:
-            print("[Audio] Client disconnected (upstream)")
+            logger.info("Client disconnected (upstream)")
         except Exception as e:
-            print(f"[Audio] Upstream error: {e}")
-            traceback.print_exc()
+            logger.error("Upstream error: %s\n%s", e, traceback.format_exc())
         finally:
             live_queue.close()
 
@@ -130,10 +157,9 @@ async def audio_mode_session(
                         })
 
         except WebSocketDisconnect:
-            print("[Audio] Client disconnected (downstream)")
+            logger.info("Client disconnected (downstream)")
         except Exception as e:
-            print(f"[Audio] Downstream error: {e}")
-            traceback.print_exc()
+            logger.error("Downstream error: %s\n%s", e, traceback.format_exc())
             try:
                 await ws.send_json({"type": "error", "message": str(e)})
             except Exception:
@@ -160,9 +186,8 @@ async def audio_mode_session(
                 pass
 
     except Exception as e:
-        print(f"[Audio] Session error: {e}")
-        traceback.print_exc()
+        logger.error("Session error: %s\n%s", e, traceback.format_exc())
     finally:
         live_queue.close()
         destroy_queue(session.id)
-        print("[Audio] Session ended")
+        logger.info("Audio session ended [session_id=%s]", session.id)
