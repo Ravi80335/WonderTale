@@ -282,7 +282,7 @@ async def generate_story(
                             themes=themes,
                             facts_count=facts_count
                         )
-                        await crud.save_segments(db, story_id=story_uuid, segments=segments, offset=0)
+                        await crud.save_segments(db, story_id=story_uuid, segments=segments, offset=0, chapter_index=0)
 
                         # Save research facts for the Discover panel replay
                         if research_facts:
@@ -305,7 +305,8 @@ async def generate_story(
                     async with get_db() as db:
                         if db is not None:
                             await crud.save_segments(
-                                db, story_id=story_uuid, segments=segments, offset=seg_offset
+                                db, story_id=story_uuid, segments=segments,
+                                offset=seg_offset, chapter_index=chapters_so_far,
                             )
                     tracker["total_segments"] = seg_offset + total
                 else:

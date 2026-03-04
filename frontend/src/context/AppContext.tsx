@@ -58,6 +58,12 @@ interface AppContextValue {
   setIsReplaySession: (val: boolean) => void;
   activeStoryRouteId: string | null;
   setActiveStoryRouteId: (id: string | null) => void;
+  /** Flat array of illustration URLs indexed by segment (empty strings for unsaved slots) */
+  storyIllustrations: string[];
+  setStoryIllustrations: (illustrations: string[]) => void;
+  /** Explicit chapter boundaries from DB — each entry is {chapterIndex, startSegmentIndex} */
+  storyChapters: { chapterIndex: number; startSegmentIndex: number }[];
+  setStoryChapters: (chapters: { chapterIndex: number; startSegmentIndex: number }[]) => void;
 }
 
 // ─────────────────────────────────
@@ -88,6 +94,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isReplaySession, setIsReplaySession] = useState(false);
   const [activeStoryRouteId, setActiveStoryRouteId] = useState<string | null>(null);
   const [curtainDelay, setCurtainDelay] = useState(400);
+  const [storyIllustrations, setStoryIllustrations] = useState<string[]>([]);
+  const [storyChapters, setStoryChapters] = useState<{ chapterIndex: number; startSegmentIndex: number }[]>([]);
 
   console.log("screen: ", screen);
 
@@ -161,6 +169,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setIsReplaySession,
         activeStoryRouteId,
         setActiveStoryRouteId,
+        storyIllustrations,
+        setStoryIllustrations,
+        storyChapters,
+        setStoryChapters,
       }}
     >
       {children}

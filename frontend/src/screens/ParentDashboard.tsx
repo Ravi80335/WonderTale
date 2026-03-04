@@ -14,7 +14,7 @@ export default function ParentDashboard() {
   const [saved, setSaved] = useState(false);
 
   const save = () => {
-    updateProfile({ accessibility: settings });
+    updateProfile({ accessibility: settings }).catch(console.error);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };

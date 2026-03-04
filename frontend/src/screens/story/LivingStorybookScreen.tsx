@@ -9,6 +9,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useSwipeable } from "react-swipeable";
 import AmbientParticles from "../../components/AmbientParticles";
 import LottiePlayer from "../../components/LottiePlayer";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
@@ -61,6 +62,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     quizQuestions,
     setQuizQuestions,
     isReplaySession,
+    storyIllustrations,
+    storyChapters,
   } = useApp();
 
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler } = useSession();
@@ -100,14 +103,43 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // ── Chapter tracking — slides accumulate across continuations ─────────────
   // Each chapter records where it starts in the flat `slides` array plus its
   // illustration URL so swiping on the image can jump to the right chapter.
-  const [chapters, setChapters] = useState<ChapterData[]>([{ startSlideIdx: 0, illustrationUrl: null }]);
-  const chaptersRef = useRef<ChapterData[]>([{ startSlideIdx: 0, illustrationUrl: null }]);
+  // For replay, rebuild chapters from the persisted illustrations array:
+  // non-empty entries mark chapter boundaries (their array index = startSlideIdx).
+  const _initialChapters = ((): ChapterData[] => {
+    if (isReplaySession) {
+      // Prefer explicit chapter boundaries stored in DB (new stories post-migration)
+      if (storyChapters.length > 0 && storyIllustrations.length > 0) {
+        return storyChapters.map((ch) => ({
+          startSlideIdx: ch.startSegmentIndex,
+          illustrationUrl: storyIllustrations[ch.startSegmentIndex] || null,
+        }));
+      }
+      // Fallback: infer chapter starts from illustration positions (legacy stories)
+      if (storyIllustrations.length > 0) {
+        const result: ChapterData[] = [];
+        storyIllustrations.forEach((url, i) => {
+          if (url) result.push({ startSlideIdx: i, illustrationUrl: url });
+        });
+        if (result.length > 0) return result;
+      }
+    }
+    return [{ startSlideIdx: 0, illustrationUrl: null }];
+  })();
+  const [chapters, setChapters] = useState<ChapterData[]>(_initialChapters);
+  const chaptersRef = useRef<ChapterData[]>(_initialChapters);
   const [currentChapterIdx, setCurrentChapterIdx] = useState(0);
   const currentChapterIdxRef = useRef(0);
   // Saves the active slide position when the user browses a previous chapter so
   // swiping back to the latest chapter restores where they were.
-  const savedLatestSlideIdxRef = useRef(0);
+  // In replay mode, pre-seed with the last chapter's starting slide so the first
+  // swipe to the latest chapter shows its beginning rather than slide 0.
+  const savedLatestSlideIdxRef = useRef(
+    _initialChapters.length > 1 ? _initialChapters[_initialChapters.length - 1].startSlideIdx : 0
+  );
   const [isStoryPanelInteracting, setIsStoryPanelInteracting] = useState(false);
+  // Ref that always mirrors quizQuestions — avoids stale closure in the WS message handler
+  const quizQuestionsRef = useRef(quizQuestions);
+  useEffect(() => { quizQuestionsRef.current = quizQuestions; }, [quizQuestions]);
   const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
   const [companionWaveDone, setCompanionWaveDone] = useState(true);
   const [companionInnocence, setCompanionInnocence] = useState(false);
@@ -242,8 +274,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           break;
 
         case "quiz_data":
-          // Append new questions from each chapter (matches backend accumulation)
-          setQuizQuestions(quizQuestions ? [...quizQuestions, ...msg.questions] : msg.questions);
+          // Append new questions from each chapter — use ref to avoid stale closure
+          setQuizQuestions(quizQuestionsRef.current ? [...quizQuestionsRef.current, ...msg.questions] : msg.questions);
           break;
 
         case "subscription_info":
@@ -442,10 +474,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setRevealAnswerSignal(0);
       // Clear illustration canvas while new chapter loads
       setCurrentIllustrationUrl(null);
-      // Clear Discover data — new branch delivers new segments + quiz
+      // Clear choices + segment context for the new branch.
+      // Quiz questions intentionally NOT reset — they accumulate across chapters.
       setStorySegments([]);
       setStoryChoices(null);
-      setQuizQuestions(null);
       setCurrentResearchFact(null);
       setTranscriptions([]);
       currentTranscriptionRef.current = "";
@@ -494,6 +526,22 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     },
     [jumpToSlide, setCurrentIllustrationUrl],
   );
+
+  // Swipe-to-chapter — react-swipeable handles passive listener & scroll conflicts
+  const swipeHandlers = useSwipeable({
+    onSwipedLeft: () => {
+      const curr = currentChapterIdxRef.current;
+      if (curr < chaptersRef.current.length - 1) jumpToChapter(curr + 1);
+    },
+    onSwipedRight: () => {
+      const curr = currentChapterIdxRef.current;
+      if (curr > 0) jumpToChapter(curr - 1);
+    },
+    delta: 55,
+    preventScrollOnSwipe: true,
+    trackTouch: true,
+    trackMouse: false,
+  });
 
   // ── Derived ──────────────────────────────────────────────────────────────────
 
@@ -576,15 +624,17 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   ];
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--wt-bg-story)", overflow: "hidden" }}>
+    <div
+      {...swipeHandlers}
+      style={{ position: "fixed", inset: 0, background: "var(--wt-bg-story)", overflow: "hidden", touchAction: "pan-y" }}
+    >
       {/* z1: Full-bleed illustration */}
       <StoryIllustrationLayer
         illustrationUrl={currentIllustrationUrl}
         dimmed={overlayActive}
         indicatorIndex={currentChapterIdx + 1}
         indicatorTotal={chapters.length}
-        onSwipeLeft={currentChapterIdx < chapters.length - 1 ? () => jumpToChapter(currentChapterIdx + 1) : undefined}
-        onSwipeRight={currentChapterIdx > 0 ? () => jumpToChapter(currentChapterIdx - 1) : undefined}
+        swipeable={chapters.length > 1}
       />
 
       {/* z5: Ambient particles */}

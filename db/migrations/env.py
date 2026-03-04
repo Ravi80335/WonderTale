@@ -18,9 +18,12 @@ if config.config_file_name is not None:
 
 import os
 import sys
+from dotenv import load_dotenv
 
 # Add project root to sys.path so we can import our modules
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+load_dotenv()
 
 from db.models import Base
 target_metadata = Base.metadata

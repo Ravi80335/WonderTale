@@ -104,6 +104,7 @@ class StorySegment(Base):
         UUID(as_uuid=True), ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
     )
     segment_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    chapter_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now()

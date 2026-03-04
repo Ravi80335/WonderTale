@@ -17,7 +17,7 @@ export default function AccessibilitySetup({ onSave, onBack }: AccessibilitySetu
   const timerOptions: SessionTimer[] = [10, 15, 20, 30, null];
 
   const save = () => {
-    updateProfile({ accessibility: settings });
+    updateProfile({ accessibility: settings }).catch(console.error);
     onSave();
   };
 

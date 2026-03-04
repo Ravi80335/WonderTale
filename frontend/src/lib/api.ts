@@ -53,6 +53,7 @@ export async function getStoryDetails(userId: string, storyId: string): Promise<
   thumbnailUrl: string | null;
   segments: string[];
   illustrations: string[];
+  chapters: { chapterIndex: number; startSegmentIndex: number }[];
   choices: StoryChoiceOption[];
   quiz: QuizQuestion[];
   research: { topic: string; facts: string[] } | null;

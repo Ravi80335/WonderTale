@@ -26,6 +26,8 @@ export default function StoryLibrary() {
     setLibrarySlideDirection,
     setIsReplaySession,
     setActiveStoryRouteId,
+    setStoryIllustrations,
+    setStoryChapters,
   } = useApp();
   const { profile, userId } = useAuth();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
@@ -47,7 +49,9 @@ export default function StoryLibrary() {
       // We seed the research panel with the first fact from the research block if available
       setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
 
-      // Seed first illustration
+      // Seed full illustrations array and explicit chapter boundaries for replay
+      setStoryIllustrations(details.illustrations ?? []);
+      setStoryChapters(details.chapters ?? []);
       setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], story.thumbnailUrl));
 
       setCurrentStoryTopic(story.title);

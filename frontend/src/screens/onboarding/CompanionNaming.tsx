@@ -22,10 +22,12 @@ interface CompanionNamingProps {
 }
 
 export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
-  const { updateProfile } = useAuth();
+  const { updateProfile, profile } = useAuth();
   const [selected, setSelected] = useState<string>("Spark");
   const [custom, setCustom] = useState("");
   const [phase, setPhase] = useState<"joy" | "content">("joy");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Typing state
   const [typedLine1, setTypedLine1] = useState("");
@@ -34,9 +36,19 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
 
   const finalName = custom.trim() || selected;
 
-  const handleStart = () => {
-    updateProfile({ companionName: finalName });
-    setTimeout(onComplete, 300);
+  const handleStart = async () => {
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      // Only call the API if the companion name actually changed.
+      if (finalName !== profile.companionName) {
+        await updateProfile({ companionName: finalName });
+      }
+      setTimeout(onComplete, 300);
+    } catch {
+      setSubmitError("Couldn't save. Please try again.");
+      setIsSubmitting(false);
+    }
   };
 
   // Start typewriter when content phase begins
@@ -251,11 +263,25 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
           </motion.div>
 
           {/* CTA — floats in last (delay 5×200ms = 1000ms) */}
+          {submitError && (
+            <p style={{
+              fontFamily: "var(--wt-font-primary)",
+              fontSize: 13,
+              color: "#ff6b6b",
+              textAlign: "center",
+              marginTop: 8,
+              position: "relative",
+              zIndex: 1,
+            }}>
+              {submitError}
+            </p>
+          )}
           <motion.button
             initial={{ opacity: 0, y: 32 }}
             animate={buttonsReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 32 }}
             transition={{ delay: 5 * 0.2, duration: 0.45, ease: [0.25, 0.46, 0.45, 0.94] }}
             onClick={handleStart}
+            disabled={isSubmitting}
             style={{
               marginTop: "auto",
               width: "100%",
@@ -268,13 +294,14 @@ export default function CompanionNaming({ onComplete }: CompanionNamingProps) {
               fontWeight: 600,
               borderRadius: "var(--wt-radius-lg)",
               border: "none",
-              cursor: "pointer",
+              cursor: isSubmitting ? "not-allowed" : "pointer",
               boxShadow: "0 0 24px rgba(255,209,102,0.3)",
+              opacity: isSubmitting ? 0.5 : 1,
               position: "relative",
               zIndex: 1,
             }}
           >
-            Start My First Story! ✦
+            {isSubmitting ? "Saving…" : "Start My First Story! ✦"}
           </motion.button>
         </div>
       )}

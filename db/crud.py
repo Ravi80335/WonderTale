@@ -189,15 +189,25 @@ async def save_segments(
     story_id: uuid.UUID,
     segments: list[str],
     offset: int = 0,
+    chapter_index: int = 0,
 ) -> None:
-    """Save story segments starting at `offset` (use offset > 0 for continuation chapters)."""
+    """Save story segments starting at `offset` (use offset > 0 for continuation chapters).
+
+    `chapter_index` tags every segment with which chapter it belongs to so the API
+    can return explicit chapter boundaries without relying on illustration positions.
+    """
     if db is None:
         return
     try:
         for i, text in enumerate(segments):
-            db.add(StorySegment(story_id=story_id, segment_index=offset + i, text=text))
+            db.add(StorySegment(
+                story_id=story_id,
+                segment_index=offset + i,
+                text=text,
+                chapter_index=chapter_index,
+            ))
         await db.commit()
-        logger.debug("Saved %d segments [story=%s offset=%d]", len(segments), str(story_id)[:8], offset)
+        logger.debug("Saved %d segments [story=%s offset=%d chapter=%d]", len(segments), str(story_id)[:8], offset, chapter_index)
     except Exception as e:
         logger.error("save_segments failed: %s", e)
         await db.rollback()

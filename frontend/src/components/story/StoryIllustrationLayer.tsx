@@ -1,20 +1,17 @@
 // components/story/StoryIllustrationLayer.tsx
-// z1: Full-bleed illustration background with brightness dimming + swipe-to-chapter
+// z1: Full-bleed illustration background with brightness dimming.
+// Swipe detection has been moved to the root container in LivingStorybookScreen
+// so it works regardless of which layer the user touches.
 
-import { useRef } from 'react';
 import { motion } from 'framer-motion';
-
-const SWIPE_THRESHOLD = 55; // px horizontal delta to count as a swipe
 
 interface Props {
   illustrationUrl: string | null;
   dimmed: boolean;
   indicatorIndex?: number;
   indicatorTotal?: number;
-  /** Swipe left (finger moves left) → next chapter */
-  onSwipeLeft?: () => void;
-  /** Swipe right (finger moves right) → previous chapter */
-  onSwipeRight?: () => void;
+  /** Shows grab cursor when multiple chapters are available */
+  swipeable?: boolean;
 }
 
 export default function StoryIllustrationLayer({
@@ -22,36 +19,19 @@ export default function StoryIllustrationLayer({
   dimmed,
   indicatorIndex = 1,
   indicatorTotal = 0,
-  onSwipeLeft,
-  onSwipeRight,
+  swipeable = false,
 }: Props) {
-  const touchStartXRef = useRef<number | null>(null);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0].clientX;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartXRef.current === null) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartXRef.current;
-    touchStartXRef.current = null;
-    if (deltaX < -SWIPE_THRESHOLD) onSwipeLeft?.();
-    else if (deltaX > SWIPE_THRESHOLD) onSwipeRight?.();
-  };
-
   return (
     <>
       <motion.div
         animate={{ filter: `brightness(${dimmed ? 0.65 : 1})` }}
         transition={{ duration: 0.35, ease: "easeOut" }}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
         style={{
           position: "absolute",
           inset: 0,
           zIndex: "var(--wt-z-illustration)" as unknown as number,
           background: illustrationUrl ? `url(${illustrationUrl}) center/cover` : "var(--wt-gradient-dusk)",
-          cursor: onSwipeLeft || onSwipeRight ? 'grab' : undefined,
+          cursor: swipeable ? 'grab' : undefined,
         }}
       />
       {indicatorTotal > 1 && (

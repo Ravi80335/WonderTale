@@ -56,6 +56,17 @@ async def get_story_details(user_id: str, story_id: str, session: AsyncSession =
     sorted_segments = sorted(story.segments, key=lambda s: s.segment_index)
     segments_text = [s.text for s in sorted_segments]
 
+    # Build explicit chapter boundaries from chapter_index column values.
+    # Each unique chapter_index contributes one entry with the segment index where it starts.
+    seen_chapters: set[int] = set()
+    chapters_list: list[dict] = []
+    for seg in sorted_segments:
+        ci = getattr(seg, "chapter_index", 0) or 0
+        if ci not in seen_chapters:
+            seen_chapters.add(ci)
+            chapters_list.append({"chapterIndex": ci, "startSegmentIndex": seg.segment_index})
+    chapters_list.sort(key=lambda c: c["chapterIndex"])
+
     sorted_illustrations = sorted(story.illustrations, key=lambda i: i.segment_index)
     illustrations_urls = {
         i.segment_index: r2.get_public_url(i.r2_key) for i in sorted_illustrations
@@ -76,6 +87,7 @@ async def get_story_details(user_id: str, story_id: str, session: AsyncSession =
         "thumbnailUrl": thumbnail_url,
         "segments": segments_text,
         "illustrations": illustrations,
+        "chapters": chapters_list,
         "choices": story.choices.choices if story.choices else [],
         "quiz": story.quiz.questions if story.quiz else [],
         "research": {

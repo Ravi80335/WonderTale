@@ -37,12 +37,14 @@ interface ProfileSetupProps {
 }
 
 export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
-  const { profile, updateProfile, signup } = useAuth();
+  const { signup } = useAuth();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [shouldFocusNameInput, setShouldFocusNameInput] = useState(false);
-  const [name, setName] = useState(profile.name);
-  const [age, setAge] = useState<number>(profile.age);
-  const [interests, setInterests] = useState<string[]>(profile.interests);
+  const [name, setName] = useState('');
+  const [age, setAge] = useState<number>(6);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const progressDots = [0, 1, 2].map((i) => (
     <div
@@ -57,23 +59,25 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
     />
   ));
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (step === 0) {
       if (!name.trim()) return;
-      updateProfile({ name: name.trim() });
       setStep(1);
     } else if (step === 1) {
-      updateProfile({ age });
       setStep(2);
     } else {
       if (interests.length === 0) return;
-
-      // Officially create user on backend using the proper Authentication layer
-      signup({ name: name.trim(), age, interests });
-
-      // Sync local React state
-      updateProfile({ name: name.trim(), age, interests });
-      onComplete();
+      setIsSubmitting(true);
+      setSubmitError(null);
+      try {
+        // Single API call at the very end of ProfileSetup — saves name, age, and interests together.
+        await signup({ name: name.trim(), age, interests });
+        onComplete();
+      } catch {
+        setSubmitError("Couldn't save your profile. Please check your connection and try again.");
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -130,8 +134,8 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
             style={{ flex: 1, display: "flex", flexDirection: "column" }}
           >
             {step === 0 && <StepName name={name} setName={setName} childName={name} shouldFocus={shouldFocusNameInput} />}
-            {step === 1 && <StepAge age={age} setAge={setAge} childName={profile.name} />}
-            {step === 2 && <StepInterests interests={interests} setInterests={setInterests} childName={profile.name} />}
+            {step === 1 && <StepAge age={age} setAge={setAge} childName={name} />}
+            {step === 2 && <StepInterests interests={interests} setInterests={setInterests} childName={name} />}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -146,28 +150,41 @@ export default function ProfileSetup({ onComplete }: ProfileSetupProps) {
       >
         {/* Show CTA for step 0 and 1 always; step 2 only if 1+ interest selected */}
         {(step < 2 || interests.length > 0) && (
-          <motion.button
-            initial={step === 2 ? { opacity: 0, y: 20 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            onClick={handleNext}
-            disabled={step === 0 && !name.trim()}
-            style={{
-              width: "100%",
-              height: 75,
-              background: step === 2 ? "var(--wt-accent-gold)" : "var(--wt-accent-gold)",
-              color: "var(--wt-text-on-accent)",
-              fontFamily: "var(--wt-font-primary)",
-              fontSize: step === 2 ? 20 : 20,
-              fontWeight: 600,
-              borderRadius: "var(--wt-radius-lg)",
-              border: "none",
-              cursor: "pointer",
-              boxShadow: "0 0 24px rgba(255,209,102,0.3)",
-              opacity: step === 0 && !name.trim() ? 0.5 : 1,
-            }}
-          >
-            {step === 2 ? "Let's start! ✦" : "Next →"}
-          </motion.button>
+          <>
+            {submitError && (
+              <p style={{
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 13,
+                color: "#ff6b6b",
+                textAlign: "center",
+                marginBottom: 8,
+              }}>
+                {submitError}
+              </p>
+            )}
+            <motion.button
+              initial={step === 2 ? { opacity: 0, y: 20 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              onClick={handleNext}
+              disabled={(step === 0 && !name.trim()) || isSubmitting}
+              style={{
+                width: "100%",
+                height: 75,
+                background: "var(--wt-accent-gold)",
+                color: "var(--wt-text-on-accent)",
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 20,
+                fontWeight: 600,
+                borderRadius: "var(--wt-radius-lg)",
+                border: "none",
+                cursor: isSubmitting ? "not-allowed" : "pointer",
+                boxShadow: "0 0 24px rgba(255,209,102,0.3)",
+                opacity: (step === 0 && !name.trim()) || isSubmitting ? 0.5 : 1,
+              }}
+            >
+              {isSubmitting ? "Saving…" : step === 2 ? "Let's start! ✦" : "Next →"}
+            </motion.button>
+          </>
         )}
       </div>
     </div>
