@@ -206,33 +206,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    // Text mode only: send the topic as a text turn.
-    // Audio mode: user speaks their topic directly into the Gemini Live session.
-    if (pendingModeRef.current === "text") {
-      const topic = pendingTopicRef.current;
-      const resume = pendingResumeRef.current;
-      const t = setTimeout(() => {
-        // If a resume context was queued (replay continuation), send it first
-        // so the backend chapter tracker is restored before the choice text arrives.
+    // Send the initial topic as a text turn for BOTH audio and text modes.
+    //
+    // Audio mode: the Gemini Live session accepts mixed text+audio input.
+    //   Sending the topic as text kicks off research_topic immediately,
+    //   which triggers the CONNECTING→ACTIVE transition so the app can
+    //   navigate to StoryTransitionScreen. Once on LivingStorybookScreen
+    //   the microphone starts for barge-in and ongoing voice conversation.
+    //
+    // Text mode: same behaviour — topic sent, agent responds with text only.
+    //
+    // Replay continuation (always text mode): story_resume context is sent
+    //   first to restore the chapter tracker, then STORY_CHOICE: {direction}.
+    const topic = pendingTopicRef.current;
+    const resume = pendingResumeRef.current;
+    const t = setTimeout(() => {
+      // If a resume context was queued (replay continuation), send it first
+      // so the backend chapter tracker is restored before the choice text arrives.
+      if (resume) {
+        sendRaw({
+          type: "story_resume",
+          story_id: resume.storyId,
+          chapters_done: resume.chaptersDone,
+          total_segments: resume.totalSegments,
+        });
+        pendingResumeRef.current = null;
+      }
+      if (topic) {
         if (resume) {
-          sendRaw({
-            type: "story_resume",
-            story_id: resume.storyId,
-            chapters_done: resume.chaptersDone,
-            total_segments: resume.totalSegments,
-          });
-          pendingResumeRef.current = null;
+          sendText(`STORY_CHOICE: ${topic}`);
+        } else {
+          sendText(`Tell me a story about ${topic}`);
         }
-        if (topic) {
-          if (resume) {
-            sendText(`STORY_CHOICE: ${topic}`);
-          } else {
-            sendText(`Tell me a story about ${topic}`);
-          }
-        }
-      }, 500);
-      return () => clearTimeout(t);
-    }
+      }
+    }, 500);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected]);
 

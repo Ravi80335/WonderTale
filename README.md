@@ -263,7 +263,8 @@ WonderTale/
 | Query param | `user_id=<uuid>`, `mode=audio\|text`, `resume_token=<token>` |
 | Binary | Raw PCM audio (16kHz, 16-bit, mono) |
 | JSON | `{ type: "text", text: "..." }` |
-| JSON | `{ type: "profile", profile: { name, age, interests, accessibility } }` |
+| JSON | `{ type: "profile", profile: { name, age, interests, accessibility }, is_resume? }` |
+| JSON | `{ type: "story_resume", story_id, chapters_done, total_segments }` — restore chapter tracker on resume |
 
 ### Server → Client
 
@@ -273,7 +274,7 @@ WonderTale/
 | `thinking` | Agent is processing |
 | `tool_call` | `{ name }` — tool invocation started |
 | `tool_result` | `{ name }` — tool completed |
-| `transcription` | `{ text, partial? }` — agent speech transcript |
+| `transcription` | `{ text }` — agent speech transcript (finished utterances only; no partials) |
 | `turn_complete` | Agent turn finished |
 | `interrupted` | Barge-in detected; audio cancelled |
 | `session_resumption` | `{ token }` — save for reconnect |

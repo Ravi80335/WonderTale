@@ -144,6 +144,11 @@ RUN_CONFIG = RunConfig(
     response_modalities=["AUDIO"],
     speech_config=SPEECH_CONFIG,
     streaming_mode=StreamingMode.BIDI,
+    # Transcribe agent's audio output → enables transcription events in downstream_loop
+    # Used for the Discover panel "WonderTale Said" section and session greeting display
+    output_audio_transcription=types.AudioTranscriptionConfig(),
+    # Detect child's emotional state and adapt tone / pacing accordingly
+    enable_affective_dialog=True,
     # Context window compression — extend sessions beyond 10 min
     context_window_compression=types.ContextWindowCompressionConfig(
         sliding_window=types.SlidingWindow(

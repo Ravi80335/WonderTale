@@ -4,10 +4,20 @@ WonderTale — Audio Mode Session
 Handles run_live() bidi streaming via the Gemini Live API (native audio).
 Active when AUDIO_MODE=true.
 
-Phase 3 additions:
-- Registers a per-session media queue for illustration + accessibility messages.
-- Sets current_session_id context var so tool functions can find the queue.
-- Runs a third drain_loop coroutine that forwards media messages to the client.
+Three concurrent coroutines per connection:
+  upstream_loop   — client audio/text/profile → LiveRequestQueue
+  downstream_loop — ADK run_live() events → client WebSocket
+  drain_loop      — per-session asyncio.Queue → client (illustrations, text, choices, quiz)
+
+downstream_loop emits these message types to the client:
+  Binary              — raw PCM audio (24 kHz, 16-bit, mono)
+  {type:"transcription"}  — agent speech → text (output_audio_transcription, finished only)
+  {type:"tool_call"}      — agent started calling a tool (triggers loading state in UI)
+  {type:"tool_result"}    — tool returned (needed for CONNECTING→ACTIVE transition)
+  {type:"turn_complete"}  — agent turn finished
+  {type:"interrupted"}    — barge-in detected; client should stop audio rendering
+  {type:"session_resumption"} — new resumption handle to persist
+  {type:"error"}          — fatal downstream error
 """
 
 import asyncio
@@ -46,10 +56,14 @@ async def audio_mode_session(
 
     run_config = RUN_CONFIG
     if resume_token:
+        # Rebuild RunConfig with the resume handle, copying all fields from RUN_CONFIG
+        # so transcription and affective-dialog settings are preserved on resume.
         run_config = RunConfig(
             response_modalities=RUN_CONFIG.response_modalities,
             speech_config=RUN_CONFIG.speech_config,
             streaming_mode=RUN_CONFIG.streaming_mode,
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            enable_affective_dialog=True,
             context_window_compression=RUN_CONFIG.context_window_compression,
             session_resumption=types.SessionResumptionConfig(
                 handle=resume_token,
@@ -118,7 +132,21 @@ async def audio_mode_session(
             live_queue.close()
 
     async def downstream_loop():
-        """ADK Runner events → Client WebSocket."""
+        """ADK Runner events → Client WebSocket.
+
+        Handles all event types from run_live():
+        - Audio inline data  → binary WebSocket frame (PCM 24 kHz)
+        - output_transcription (finished=True) → {type:"transcription"} JSON
+        - get_function_calls() → {type:"tool_call"} JSON (deduped per turn)
+        - get_function_responses() → {type:"tool_result"} JSON
+        - is_final_response() → {type:"turn_complete"} JSON
+        - interrupted → {type:"interrupted"} JSON
+        - live_session_resumption_update → {type:"session_resumption"} JSON
+        """
+        # Track active tool calls within a turn to avoid duplicate signals.
+        # Cleared on turn_complete and interrupted.
+        seen_tool_calls: set[str] = set()
+
         try:
             async for event in audio_runner.run_live(
                 user_id=user_id,
@@ -126,6 +154,7 @@ async def audio_mode_session(
                 live_request_queue=live_queue,
                 run_config=run_config,
             ):
+                # ── Audio data ────────────────────────────────────────────────
                 if event.content and event.content.parts:
                     for part in event.content.parts:
                         if (
@@ -136,18 +165,44 @@ async def audio_mode_session(
                         ):
                             await ws.send_bytes(part.inline_data.data)
 
-                        elif part.text:
-                            await ws.send_json({
-                                "type": "transcription",
-                                "text": part.text,
-                            })
+                # ── Output transcription (agent speech → text) ────────────────
+                # Only emit the *finished* transcription (not intermediate partials)
+                # so the client accumulates one clean sentence per utterance rather
+                # than a sequence of progressive rewrites.
+                if event.output_transcription:
+                    if event.output_transcription.finished and event.output_transcription.text:
+                        await ws.send_json({
+                            "type": "transcription",
+                            "text": event.output_transcription.text.strip(),
+                        })
 
+                # ── Tool calls ────────────────────────────────────────────────
+                # Needed so the frontend can:
+                #   1. Show the loading crystal while research/story are running
+                #   2. Transition from CONNECTING → ACTIVE when research_topic returns
+                for fc in event.get_function_calls():
+                    if fc.name not in seen_tool_calls:
+                        seen_tool_calls.add(fc.name)
+                        logger.info("Audio tool call: %s", fc.name)
+                        await ws.send_json({"type": "tool_call", "name": fc.name})
+
+                # ── Tool responses ────────────────────────────────────────────
+                for fr in event.get_function_responses():
+                    seen_tool_calls.discard(fr.name)
+                    logger.info("Audio tool result: %s", fr.name)
+                    await ws.send_json({"type": "tool_result", "name": fr.name})
+
+                # ── Turn complete ─────────────────────────────────────────────
                 if event.is_final_response():
+                    seen_tool_calls.clear()
                     await ws.send_json({"type": "turn_complete"})
 
+                # ── Barge-in / interrupted ────────────────────────────────────
                 if event.interrupted:
+                    seen_tool_calls.clear()
                     await ws.send_json({"type": "interrupted"})
 
+                # ── Session resumption handle ─────────────────────────────────
                 if event.live_session_resumption_update:
                     update = event.live_session_resumption_update
                     if update.new_handle:
