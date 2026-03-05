@@ -84,6 +84,11 @@ interface SessionContextValue {
    * Pass null to unregister (e.g. on component unmount).
    */
   setMessageHandler: (handler: ((msg: WsServerMessage) => void) | null) => void;
+
+  /** True while agent is processing user input (after user_transcription, before audio starts). */
+  isThinking: boolean;
+  /** True while agent is actively streaming audio back. */
+  isAgentSpeaking: boolean;
 }
 
 // ── Context ──────────────────────────────────────────────────────────────────
@@ -183,7 +188,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ── WS hook ──────────────────────────────────────────────────────────────────
 
-  const { isConnected, connect, disconnect, sendText, sendRaw, sendProfile, sendAudio } = useWebSocket({
+  const { isConnected, connect, disconnect, sendText, sendRaw, sendProfile, sendAudio, isThinking, isAgentSpeaking } = useWebSocket({
     onAudioData: enqueueChunk,
     onMessage: handleWsMessage,
   });
@@ -315,6 +320,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         stopAudio,
         setMessageHandler,
         sendResumeContext,
+        isThinking,
+        isAgentSpeaking,
       }}
     >
       {children}

@@ -118,6 +118,10 @@ export interface WsTranscriptionMessage {
   text: string;
   partial?: boolean;
 }
+export interface WsUserTranscriptionMessage {
+  type: "user_transcription";
+  text: string;
+}
 export interface WsTurnCompleteMessage { type: 'turn_complete' }
 export interface WsInterruptedMessage  { type: 'interrupted' }
 export interface WsSessionResumptionMessage {
@@ -182,6 +186,7 @@ export type WsServerMessage =
   | WsToolCallMessage
   | WsToolResultMessage
   | WsTranscriptionMessage
+  | WsUserTranscriptionMessage
   | WsTurnCompleteMessage
   | WsInterruptedMessage
   | WsSessionResumptionMessage

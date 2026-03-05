@@ -77,7 +77,7 @@ interface VoiceInputScreenProps {
 
 export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenProps) {
   const { currentStoryTopic } = useApp();
-  const { setMessageHandler, greeting, sendAudio, isConnected, sessionMode } = useSession();
+  const { setMessageHandler, greeting, sendAudio, isConnected, sessionMode, isThinking } = useSession();
   const { amplitude, startCapture, stopCapture } = useAudioCapture();
 
   // listening — audio mic path: user hasn't spoken topic yet
@@ -417,14 +417,14 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 style={{
                   fontFamily: 'var(--wt-font-primary)',
                   fontSize: 14, fontWeight: 400,
-                  color: 'var(--wt-text-muted)',
+                  color: isThinking ? 'var(--wt-accent-gold)' : 'var(--wt-text-muted)',
                   textAlign: 'center',
                   letterSpacing: '0.06em',
                   margin: 0,
                   flexShrink: 0,
                 }}
               >
-                Listening…
+                {isThinking ? 'Thinking…' : 'Listening…'}
               </motion.p>
             </motion.div>
           )}
