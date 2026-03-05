@@ -16,7 +16,7 @@ const SPEECH_HOLD_MS = 400;
 export interface AudioCaptureHook {
   isCapturing: boolean;
   amplitude: number; // 0–1, for waveform visualisation
-  startCapture: (onChunk: (chunk: ArrayBuffer) => void) => Promise<void>;
+  startCapture: (onChunk: (chunk: ArrayBuffer) => void, opts?: { bypassVAD?: boolean }) => Promise<void>;
   stopCapture: () => void;
 }
 
@@ -28,7 +28,7 @@ export function useAudioCapture(): AudioCaptureHook {
   const [isCapturing, setIsCapturing] = useState(false);
   const [amplitude, setAmplitude] = useState(0);
 
-  const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void) => {
+  const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void, opts?: { bypassVAD?: boolean }) => {
     if (isCapturing) return;
 
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -55,6 +55,15 @@ export function useAudioCapture(): AudioCaptureHook {
     workletNode.port.onmessage = (e: MessageEvent) => {
       const { pcm, amplitude: amp } = e.data as { pcm: ArrayBuffer; amplitude: number };
       setAmplitude(amp);
+
+      // bypassVAD: send every frame so the Gemini Live server stays alive and
+      // its own server-side VAD can detect when the user starts speaking.
+      // Use this in VoiceInputScreen where continuous audio is needed to keep
+      // the BIDI session open; omit it in LivingStorybookScreen (barge-in only).
+      if (opts?.bypassVAD) {
+        onChunk(pcm);
+        return;
+      }
 
       const now = Date.now();
       if (amp >= SILENCE_THRESHOLD) {

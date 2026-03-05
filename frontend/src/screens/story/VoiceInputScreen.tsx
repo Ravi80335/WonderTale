@@ -134,7 +134,11 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   // flips, which would cause the effect to restart and re-fetch the worklet each time.
   useEffect(() => {
     if (!isConnected || sessionMode !== 'audio') return;
-    startCapture((chunk) => sendAudio(chunk)).catch(console.error);
+    // bypassVAD: send continuous audio so the Gemini Live BIDI session stays
+    // alive while the agent greets the child. Without this, client-side VAD
+    // drops all silence frames → server receives nothing → closes the session
+    // as soon as the greeting turn completes (before the child can speak).
+    startCapture((chunk) => sendAudio(chunk), { bypassVAD: true }).catch(console.error);
     return () => stopCapture();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected, sessionMode]);

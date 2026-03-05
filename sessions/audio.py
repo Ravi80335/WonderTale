@@ -154,6 +154,10 @@ async def audio_mode_session(
         # Track active tool calls within a turn to avoid duplicate signals.
         # Cleared on turn_complete and interrupted.
         seen_tool_calls: set[str] = set()
+        # Guards for text-injection: once research_topic has been called we stop
+        # injecting, and we only ever inject once (first finished transcription).
+        research_started = False
+        topic_text_injected = False
 
         try:
             async for event in audio_runner.run_live(
@@ -178,11 +182,28 @@ async def audio_mode_session(
                 # Forwarding to the client lets the UI show what the child said.
                 if event.input_transcription:
                     if event.input_transcription.finished and event.input_transcription.text:
-                        logger.debug("User said: %s", event.input_transcription.text.strip())
+                        text = event.input_transcription.text.strip()
+                        logger.debug("User said: %s", text)
                         await ws.send_json({
                             "type": "user_transcription",
-                            "text": event.input_transcription.text.strip(),
+                            "text": text,
                         })
+                        # Text-injection: if the child has spoken but research hasn't
+                        # started yet, reinforce the topic as a text turn.
+                        # The native audio model is unreliable at triggering function
+                        # calls from audio alone — a matching text turn ensures the
+                        # text-based function-calling path fires immediately.
+                        # Guard: inject once only (topic_text_injected) and stop once
+                        # research_topic has been called (research_started).
+                        if not research_started and not topic_text_injected and text:
+                            topic_text_injected = True
+                            logger.debug("Injecting text turn for topic: %s", text)
+                            live_queue.send_content(
+                                types.Content(
+                                    role="user",
+                                    parts=[types.Part(text=f"Tell me a story about {text}")],
+                                )
+                            )
 
                 # ── Output transcription (agent speech → text) ────────────────
                 # Only emit the *finished* transcription (not intermediate partials)
@@ -204,6 +225,8 @@ async def audio_mode_session(
                         seen_tool_calls.add(fc.name)
                         logger.info("Audio tool call: %s", fc.name)
                         await ws.send_json({"type": "tool_call", "name": fc.name})
+                        if fc.name == "research_topic":
+                            research_started = True  # Stop text injection
 
                 # ── Tool responses ────────────────────────────────────────────
                 for fr in event.get_function_responses():

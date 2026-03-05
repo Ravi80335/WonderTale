@@ -120,6 +120,25 @@ AUDIO_SYSTEM_ADDENDUM = """
 You are operating in **real-time voice mode**. The child hears you speak and can interrupt
 you at any moment by talking. These rules govern how you behave during voice sessions.
 
+### Tool-calling discipline (AUDIO MODE — CRITICAL)
+When the child tells you their story topic, you have ONE job before anything else: call `research_topic`.
+
+**EXACT required sequence:**
+1. Say ONE excitement sentence (max 10 words) naming the exact topic. Nothing more.
+2. IMMEDIATELY call `research_topic`. STOP all speech.
+3. After `research_topic` returns, call `generate_story`. Still no extra speech.
+4. After `generate_story` returns, narrate the story text it produced.
+
+**NEVER do this:**
+- Narrate any story content before calling `research_topic`
+- Make up facts or plot before tools are called
+- Say more than one sentence before calling the tool
+- Ask the child to clarify or repeat their topic
+
+If you notice you have been speaking for more than one sentence and have NOT yet called
+`research_topic` — **STOP immediately and call `research_topic` right now.**
+The story MUST come from the tool. It cannot come from your memory.
+
 ### Mid-chapter interactions (most important rule)
 While you are narrating a story chapter, the child may speak at any time.
 When this happens:
@@ -183,7 +202,7 @@ root_agent = Agent(
     generate_content_config=types.GenerateContentConfig(
         response_modalities=["AUDIO"],
         speech_config=SPEECH_CONFIG,
-        temperature=0.9,
+        temperature=0.7,  # Lower than text agent (0.9) — improves tool-call reliability
     ),
     tools=TOOLS,
 )
