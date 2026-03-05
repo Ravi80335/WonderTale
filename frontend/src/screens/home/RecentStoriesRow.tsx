@@ -42,7 +42,123 @@ export default function RecentStoriesRow({ stories }: RecentStoriesRowProps) {
           scrollbarWidth: "none",
         }}
       >
-        {stories.length === 0 ? (
+        {stories.map((story) => {
+          const thumbSrc = story.thumbnailUrl ?? story.thumbnailBase64 ?? null;
+          return (
+            <motion.div
+              key={story.id}
+              whileTap={{ scale: 0.95 }}
+              style={{
+                width: 130,
+                height: 170,
+                borderRadius: "var(--wt-radius-md)",
+                flexShrink: 0,
+                cursor: "pointer",
+                overflow: "hidden",
+                position: "relative",
+                boxShadow: "0 6px 20px rgba(0,0,0,0.4)",
+                border: "1px solid rgba(255,248,240,0.08)",
+                ...(thumbSrc
+                  ? {
+                      backgroundImage: `url(${thumbSrc})`,
+                      backgroundSize: "cover",
+                      backgroundPosition: "center",
+                    }
+                  : {
+                      background: "linear-gradient(135deg, #2D3561 0%, #1A1F3A 100%)",
+                    }),
+              }}
+            >
+              {/* Gradient overlay — heavier at bottom for title legibility */}
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background: thumbSrc
+                    ? "linear-gradient(to top, rgba(8,8,20,0.95) 0%, rgba(8,8,20,0.45) 50%, rgba(8,8,20,0.1) 100%)"
+                    : "linear-gradient(to top, rgba(8,8,20,0.7) 0%, transparent 60%)",
+                  zIndex: 1,
+                }}
+              />
+
+              {/* Placeholder icon when no thumbnail */}
+              {!thumbSrc && (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 1,
+                    paddingBottom: 32,
+                  }}
+                >
+                  <span style={{ fontSize: 30, opacity: 0.5 }}>✨</span>
+                </div>
+              )}
+
+              {/* Bottom content: theme chips + title */}
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  padding: "10px 9px",
+                  zIndex: 2,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 5,
+                }}
+              >
+                {/* Theme chips (up to 2) */}
+                {story.themes && story.themes.length > 0 && (
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {story.themes.slice(0, 2).map((theme) => (
+                      <span
+                        key={theme}
+                        style={{
+                          fontFamily: "var(--wt-font-primary)",
+                          fontSize: 9,
+                          fontWeight: 600,
+                          color: "var(--wt-accent-amber)",
+                          background: "rgba(240,183,117,0.15)",
+                          border: "1px solid rgba(240,183,117,0.3)",
+                          borderRadius: 4,
+                          padding: "1px 5px",
+                          letterSpacing: "0.04em",
+                          textTransform: "capitalize",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {theme}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Story title */}
+                <div
+                  style={{
+                    fontFamily: "var(--wt-font-primary)",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: "var(--wt-text-primary)",
+                    overflow: "hidden",
+                    display: "-webkit-box",
+                    WebkitLineClamp: 3,
+                    WebkitBoxOrient: "vertical",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {story.title}
+                </div>
+              </div>
+            </motion.div>
+          );
+        })}
+        {stories.length < 2 && (
           /* Empty state placeholder */
           <div
             style={{
@@ -73,123 +189,6 @@ export default function RecentStoriesRow({ stories }: RecentStoriesRowProps) {
               Your stories will appear here
             </span>
           </div>
-        ) : (
-          stories.map((story) => {
-            const thumbSrc = story.thumbnailUrl ?? story.thumbnailBase64 ?? null;
-            return (
-              <motion.div
-                key={story.id}
-                whileTap={{ scale: 0.95 }}
-                style={{
-                  width: 130,
-                  height: 170,
-                  borderRadius: "var(--wt-radius-md)",
-                  flexShrink: 0,
-                  cursor: "pointer",
-                  overflow: "hidden",
-                  position: "relative",
-                  boxShadow: "0 6px 20px rgba(0,0,0,0.4)",
-                  border: "1px solid rgba(255,248,240,0.08)",
-                  ...(thumbSrc
-                    ? {
-                        backgroundImage: `url(${thumbSrc})`,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                      }
-                    : {
-                        background: "linear-gradient(135deg, #2D3561 0%, #1A1F3A 100%)",
-                      }),
-                }}
-              >
-                {/* Gradient overlay — heavier at bottom for title legibility */}
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    background: thumbSrc
-                      ? "linear-gradient(to top, rgba(8,8,20,0.95) 0%, rgba(8,8,20,0.45) 50%, rgba(8,8,20,0.1) 100%)"
-                      : "linear-gradient(to top, rgba(8,8,20,0.7) 0%, transparent 60%)",
-                    zIndex: 1,
-                  }}
-                />
-
-                {/* Placeholder icon when no thumbnail */}
-                {!thumbSrc && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 1,
-                      paddingBottom: 32,
-                    }}
-                  >
-                    <span style={{ fontSize: 30, opacity: 0.5 }}>✨</span>
-                  </div>
-                )}
-
-                {/* Bottom content: theme chips + title */}
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    padding: "10px 9px",
-                    zIndex: 2,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 5,
-                  }}
-                >
-                  {/* Theme chips (up to 2) */}
-                  {story.themes && story.themes.length > 0 && (
-                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                      {story.themes.slice(0, 2).map((theme) => (
-                        <span
-                          key={theme}
-                          style={{
-                            fontFamily: "var(--wt-font-primary)",
-                            fontSize: 9,
-                            fontWeight: 600,
-                            color: "var(--wt-accent-amber)",
-                            background: "rgba(240,183,117,0.15)",
-                            border: "1px solid rgba(240,183,117,0.3)",
-                            borderRadius: 4,
-                            padding: "1px 5px",
-                            letterSpacing: "0.04em",
-                            textTransform: "capitalize",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {theme}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Story title */}
-                  <div
-                    style={{
-                      fontFamily: "var(--wt-font-primary)",
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: "var(--wt-text-primary)",
-                      overflow: "hidden",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: "vertical",
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {story.title}
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })
         )}
       </div>
     </motion.div>
