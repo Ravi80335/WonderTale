@@ -13,6 +13,8 @@ interface StoryFlowOrchestratorProps {
   setCurrentStoryTopic: (topic: string) => void;
   setScreen: (screen: AppScreen) => void;
   setIsReplaySession: (val: boolean) => void;
+  replaySource: "home" | "library" | null;
+  setReplaySource: (source: "home" | "library" | null) => void;
   setActiveStoryRouteId: (id: string | null) => void;
   setLibrarySlideDirection: (dir: "left" | "right") => void;
   performCurtainTransition: (target: AppScreen, delayMs?: number) => void;
@@ -24,6 +26,8 @@ export default function StoryFlowOrchestrator({
   setCurrentStoryTopic,
   setScreen,
   setIsReplaySession,
+  replaySource,
+  setReplaySource,
   setActiveStoryRouteId,
   setLibrarySlideDirection,
   performCurtainTransition,
@@ -42,6 +46,7 @@ export default function StoryFlowOrchestrator({
     setCurrentStoryTopic(topic);
     setActiveStoryRouteId("live");
     setIsReplaySession(false);
+    setReplaySource(null);
     startSession(topic, mode);
   };
 
@@ -49,11 +54,16 @@ export default function StoryFlowOrchestrator({
     endSession();
     setActiveStoryRouteId(null);
     if (wasReplay) {
-      setLibrarySlideDirection("left");
-      setScreen("LIBRARY");
+      if (replaySource === "home") {
+        setScreen("HOME");
+      } else {
+        setLibrarySlideDirection("left");
+        setScreen("LIBRARY");
+      }
     } else {
       setScreen("STORY_COMPLETION");
     }
+    setReplaySource(null);
   };
 
   const handleAnotherStory = () => setScreen("VOICE_INPUT");

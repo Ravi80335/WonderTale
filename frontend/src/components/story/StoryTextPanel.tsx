@@ -199,11 +199,13 @@ export default function StoryTextPanel({
             style={{
               display: "flex",
               justifyContent: "center",
-              height: "calc(60vh - 140px)",
+              height: "60vh",
               overflowY: "scroll",
               scrollbarWidth: "none",
               msOverflowStyle: "none",
               WebkitOverflowScrolling: "touch",
+              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)",
+              maskImage: "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)",
             }}
           >
             <AnimatePresence mode="wait">
@@ -237,7 +239,7 @@ export default function StoryTextPanel({
                   </span>
                 ))}
                 <MagicCursor visible={(isTyping || (isWaiting && words.length === 0)) && !isPaused && !overlayOpen} />
-                <div style={{ height: 48 }} />
+                <div style={{ height: 140 }} />
               </motion.div>
             </AnimatePresence>
           </div>
@@ -247,7 +249,7 @@ export default function StoryTextPanel({
               bottom: 0,
               left: 0,
               right: 0,
-              height: 26,
+              height: 140,
               background: "linear-gradient(0deg, rgba(13,13,26,0.95) 0%, rgba(13,13,26,0) 100%)",
               pointerEvents: "none",
             }}

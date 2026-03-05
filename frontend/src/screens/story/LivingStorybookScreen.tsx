@@ -667,6 +667,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   const ambientTheme: AmbientScene = "forest";
   const overlayActive = showInterruption || showChoice;
+  const illustrationDimmed = showChoice;
+  const companionOverlayActive = showChoice;
   // Smooth progress across all slides + within the current slide
   const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
   const isCurrentSlideTyping = typedCount < slideWords.length;
@@ -694,7 +696,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       {/* z1: Full-bleed illustration */}
       <StoryIllustrationLayer
         illustrationUrl={currentIllustrationUrl}
-        dimmed={overlayActive}
+        dimmed={illustrationDimmed}
         indicatorIndex={currentChapterIdx + 1}
         indicatorTotal={chapters.length}
         swipeable={chapters.length > 1}
@@ -726,10 +728,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         )}
       </AnimatePresence>
 
-      {/* z20: Companion Mini — 96px top-right, hides during overlays */}
+      {/* z20: Companion Mini — 96px top-right, stays visible during interruption */}
       <CompanionCorner
-        overlayActive={overlayActive}
-        showDiscover={showDiscover}
+        overlayActive={companionOverlayActive}
+        showDiscover={showDiscover || showInterruption}
         shouldShowCompanionBubble={shouldShowCompanionBubble}
         activeDiscoverHint={activeDiscoverHint}
         activeDiscoverAnswer={activeDiscoverAnswer}

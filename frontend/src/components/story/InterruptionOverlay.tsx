@@ -1,14 +1,10 @@
 // components/story/InterruptionOverlay.tsx — Spec §6.2
 //
-// Full-screen overlay (wand tap): mascot in top half, choices pinned to bottom.
-// Real mic amplitude bars at screen center in audio mode (amplitude from useAudioCapture).
-// Background: semi-transparent blur so the story illustration shows through.
+// Bottom-sheet interruption overlay (wand tap), matching Discover panel behavior.
+// Real mic amplitude bars in audio mode (amplitude from useAudioCapture).
+// Keeps existing visual tokens/background styling.
 
 import { motion } from "framer-motion";
-import { useState } from "react";
-import LottiePlayer from "../LottiePlayer";
-import mascotHandWaveUrl from "../../assets/lottie/mascot_hand_wave.lottie?url";
-import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 import { useSession } from "../../context/SessionContext";
 
 interface Choice {
@@ -77,7 +73,6 @@ export default function InterruptionOverlay({
   micAmplitude = 0,
 }: Props) {
   const { sessionMode } = useSession();
-  const [waveDone, setWaveDone] = useState(false);
   const isAudio = sessionMode === "audio";
   const hasChoices = !!(choices && choices.length > 0);
 
@@ -88,208 +83,186 @@ export default function InterruptionOverlay({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22 }}
       style={{
-        position: "fixed",
+        position: "absolute",
         inset: 0,
         zIndex: "var(--wt-z-overlay)" as unknown as number,
-        // Semi-transparent so the story illustration shows through
-        background: "rgba(16, 8, 38, 0.15)",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
+        // background: "var(--wt-bg-overlay)",
+        backdropFilter: "blur(3px)",
+        WebkitBackdropFilter: "blur(3px)",
         display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
+        alignItems: "flex-end",
+        justifyContent: "flex-end",
       }}
+      onClick={onDismiss}
     >
-      {/* ── Top half: mascot + title ─────────────────────────────────── */}
-      <div
+      <motion.div
+        initial={{ y: 28, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 24, opacity: 0 }}
+        transition={{ type: "spring", damping: 24 }}
         style={{
-          flex: 1,
+          width: "100%",
+          minHeight: "50vh",
+          maxHeight: "72vh",
           display: "flex",
           flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          paddingTop: "calc(env(safe-area-inset-top) + 24px)",
-          width: "100%",
+          borderTopLeftRadius: "var(--wt-radius-lg)",
+          borderTopRightRadius: "var(--wt-radius-lg)",
+          background: "var(--wt-bg-secondary)",
+          backdropFilter: "blur(12px)",
+          borderTop: "1px solid var(--wt-accent-amber)",
+          overflowY: "auto",
+          scrollbarWidth: "none",
         }}
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Mascot */}
-        <motion.div
-          initial={{ scale: 0.35, y: -20, opacity: 0 }}
-          animate={{ scale: 1, y: 0, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 300, damping: 22, delay: 0.05 }}
-          style={{ position: "relative", flexShrink: 0 }}
-        >
-          {/* Radial golden glow */}
-          <div
-            style={{
-              position: "absolute",
-              inset: -32,
-              borderRadius: "50%",
-              background: "radial-gradient(circle, color-mix(in srgb, var(--wt-accent-gold) 26%, transparent) 0%, color-mix(in srgb, var(--wt-accent-gold) 6%, transparent) 52%, transparent 72%)",
-              pointerEvents: "none",
-            }}
-          />
-          <LottiePlayer
-            src={waveDone ? mascotIdleUrl : mascotHandWaveUrl}
-            loop={waveDone}
-            autoplay
-            onComplete={() => setWaveDone(true)}
-            style={{ width: 150, height: 150, transform: "scaleX(-1)" }}
-          />
-        </motion.div>
-
-        {/* Title */}
-        <motion.p
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.18 }}
+        <div
           style={{
-            fontFamily: "var(--wt-font-display)",
-            fontSize: 22,
-            fontWeight: 700,
-            color: "var(--wt-accent-gold)",
-            textAlign: "center",
-            textShadow: "var(--wt-glow-gold)",
-            margin: "14px 0 0",
-            padding: "0 28px",
+            padding: "12px 20px 20px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+            minHeight: "100%",
+            flex: 1,
+            boxSizing: "border-box",
           }}
         >
-          {hasChoices ? "What happens next?" : "What's on your mind?"}
-        </motion.p>
-      </div>
+          <div style={{ width: 54, height: 5, borderRadius: 999, margin: "0 auto", background: "var(--wt-text-muted)" }} />
 
-      {/* ── Audio bars — absolute screen-centre, audio mode only ─────── */}
-      {isAudio && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.25 }}
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            pointerEvents: "none",
-          }}
-        >
-          <AudioBars amplitude={micAmplitude} />
-        </motion.div>
-      )}
-
-      {/* ── Bottom: choices + dismiss ─────────────────────────────────── */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          width: "100%",
-          paddingLeft: 20,
-          paddingRight: 20,
-          paddingBottom: "calc(env(safe-area-inset-bottom) + 32px)",
-          gap: 0,
-        }}
-      >
-        {/* Choice cards — horizontal grid */}
-        {hasChoices && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.28 }}
+          <p
             style={{
-              display: "flex",
-              flexDirection: "row",
-              gap: 12,
-              width: "100%",
-              maxWidth: 420,
+              fontFamily: "var(--wt-font-display)",
+              fontSize: 18,
+              fontWeight: 700,
+              color: "var(--wt-accent-gold)",
+              margin: 0,
+              lineHeight: 1.2,
             }}
           >
-            {choices!.map((choice, i) => (
-              <motion.button
-                key={choice.label}
-                initial={{ opacity: 0, y: 16, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{
-                  delay: 0.34 + i * 0.1,
-                  type: "spring",
-                  stiffness: 240,
-                  damping: 22,
-                }}
-                whileHover={{ y: -3, scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => onSelectChoice?.(choice)}
+            {hasChoices ? "What happens next?" : "What's on your mind?"}
+          </p>
+
+          {isAudio && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.15 }}
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                width: "100%",
+                pointerEvents: "none",
+              }}
+            >
+              <AudioBars amplitude={micAmplitude} />
+            </motion.div>
+          )}
+
+          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 24 }}>
+            {hasChoices && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
                 style={{
-                  flex: 1,
-                  padding: "18px 14px",
-                  borderRadius: "var(--wt-radius-lg)",
-                  background: "var(--wt-bg-glass)",
-                  border: "1.5px solid var(--wt-accent-gold)",
-                  backdropFilter: "blur(20px)",
-                  WebkitBackdropFilter: "blur(20px)",
-                  boxShadow: "var(--wt-glow-gold), inset 0 1px 0 rgba(255,255,255,0.1)",
-                  cursor: "pointer",
                   display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 8,
-                  textAlign: "center",
+                  flexDirection: "row",
+                  gap: 12,
+                  width: "100%",
+                  maxWidth: 420,
                 }}
               >
-                {/* Gold star accent */}
-                <span style={{
-                  fontSize: 18,
-                  lineHeight: 1,
-                  filter: "drop-shadow(0 0 6px var(--wt-accent-gold))",
-                }}>✦</span>
-                <span
-                  style={{
-                    fontFamily: "var(--wt-font-display)",
-                    fontSize: 14,
-                    fontWeight: 700,
-                    color: "var(--wt-text-primary)",
-                    lineHeight: 1.3,
-                  }}
-                >
-                  {choice.label}
-                </span>
-                <span
-                  style={{
-                    fontFamily: "var(--wt-font-primary)",
-                    fontSize: 11,
-                    color: "var(--wt-text-secondary)",
-                    lineHeight: 1.45,
-                  }}
-                >
-                  {choice.description}
-                </span>
-              </motion.button>
-            ))}
-          </motion.div>
-        )}
+                {choices!.map((choice, i) => (
+                  <motion.button
+                    key={choice.label}
+                    initial={{ opacity: 0, y: 16, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      delay: 0.24 + i * 0.1,
+                      type: "spring",
+                      stiffness: 240,
+                      damping: 22,
+                    }}
+                    whileHover={{ y: -3, scale: 1.02 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => onSelectChoice?.(choice)}
+                    style={{
+                      flex: 1,
+                      padding: "18px 14px",
+                      borderRadius: "var(--wt-radius-lg)",
+                      background: "var(--wt-bg-glass)",
+                      border: "1.5px solid var(--wt-accent-gold)",
+                      backdropFilter: "blur(20px)",
+                      WebkitBackdropFilter: "blur(20px)",
+                      boxShadow: "var(--wt-glow-gold), inset 0 1px 0 rgba(255,255,255,0.1)",
+                      cursor: "pointer",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 8,
+                      textAlign: "center",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 18,
+                        lineHeight: 1,
+                        filter: "drop-shadow(0 0 6px var(--wt-accent-gold))",
+                      }}
+                    >
+                      ✦
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: "var(--wt-font-display)",
+                        fontSize: 14,
+                        fontWeight: 700,
+                        color: "var(--wt-text-primary)",
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      {choice.label}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: "var(--wt-font-primary)",
+                        fontSize: 11,
+                        color: "var(--wt-text-secondary)",
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {choice.description}
+                    </span>
+                  </motion.button>
+                ))}
+              </motion.div>
+            )}
 
-        {/* Continue story — intentionally subtle */}
-        <motion.button
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-          whileTap={{ opacity: 0.6 }}
-          onClick={onDismiss}
-          style={{
-            marginTop: 18,
-            padding: "8px 24px",
-            borderRadius: "var(--wt-radius-full)",
-            background: "transparent",
-            border: "1px solid var(--wt-bg-glass)",
-            color: "var(--wt-text-muted)",
-            fontFamily: "var(--wt-font-primary)",
-            fontSize: 13,
-            fontWeight: 500,
-            cursor: "pointer",
-            letterSpacing: "0.025em",
-          }}
-        >
-          Continue story →
-        </motion.button>
-      </div>
+            <motion.button
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.32 }}
+              whileHover={{ scale: 1.01, y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onDismiss}
+              style={{
+                width: "100%",
+                height: 46,
+                borderRadius: "var(--wt-radius-full)",
+                background: "transparent",
+                border: "1px solid rgba(139, 136, 152, 0.45)",
+                color: "var(--wt-text-muted)",
+                cursor: "pointer",
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 14,
+                fontWeight: 600,
+              }}
+            >
+              Back to story ✦
+            </motion.button>
+          </div>
+        </div>
+      </motion.div>
     </motion.div>
   );
 }

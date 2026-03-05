@@ -1,7 +1,7 @@
 // screens/StoryLibrary.tsx — Spec §7.2: Story Constellation View
 // Uses shared ConstellationCanvas component — real stories from AppContext
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
@@ -25,6 +25,7 @@ export default function StoryLibrary() {
     setCurrentIllustrationUrl,
     setLibrarySlideDirection,
     setIsReplaySession,
+    setReplaySource,
     setActiveStoryRouteId,
     setStoryIllustrations,
     setStoryChapters,
@@ -33,6 +34,10 @@ export default function StoryLibrary() {
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
   const [showParentGate, setShowParentGate] = useState(false);
   const [loadingStoryId, setLoadingStoryId] = useState<string | null>(null);
+  const orderedStories = useMemo(
+    () => [...recentStories].sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()).reverse(),
+    [recentStories],
+  );
 
   const handleReplay = async (story: RecentStory) => {
     if (!userId || !story.id) return;
@@ -56,6 +61,7 @@ export default function StoryLibrary() {
 
       setCurrentStoryTopic(story.title);
       setActiveStoryRouteId(story.id);
+      setReplaySource("library");
       flushSync(() => setLibrarySlideDirection("left"));
       setIsReplaySession(true);
       setScreen("LIVING_STORYBOOK");
@@ -189,7 +195,7 @@ export default function StoryLibrary() {
       <div style={{ flex: 1, position: "relative", zIndex: 2 }}>
         <ConstellationCanvas
           profile={profile}
-          stories={recentStories}
+          stories={orderedStories}
           mode="library"
           onStarSelect={(story) => setSelectedStory(story)}
           onProfileTap={() => setShowParentGate(true)}

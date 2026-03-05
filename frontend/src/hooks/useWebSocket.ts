@@ -4,7 +4,7 @@ import { useRef, useState, useCallback } from 'react';
 import { useAuth } from "../context/AuthContext";
 import type { WsServerMessage, WsClientMessage } from "../types";
 
-const WS_URL = "ws://localhost:8000/ws/session";
+const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/session";
 
 export interface UseWebSocketOptions {
   onAudioData?: (pcm: ArrayBuffer) => void;

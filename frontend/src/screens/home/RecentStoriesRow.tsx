@@ -21,9 +21,10 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 interface RecentStoriesRowProps {
   stories: RecentStory[];
+  onStorySelect?: (story: RecentStory) => void;
 }
 
-export default function RecentStoriesRow({ stories }: RecentStoriesRowProps) {
+export default function RecentStoriesRow({ stories, onStorySelect }: RecentStoriesRowProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -48,6 +49,7 @@ export default function RecentStoriesRow({ stories }: RecentStoriesRowProps) {
             <motion.div
               key={story.id}
               whileTap={{ scale: 0.95 }}
+              onClick={() => onStorySelect?.(story)}
               style={{
                 width: 130,
                 height: 170,
