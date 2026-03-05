@@ -2,15 +2,16 @@
 //
 // Two-phase screen shown after mic tap (HomeScreen) or text/suggestion submit.
 //
-//  Phase 1 — voice_capture  [audio mic path only]
-//    IDEA_BUBBLES float around the companion (top half)
-//    Mic waveform + "Tell me your story idea!" (bottom half)
-//    User speaks their topic naturally into Gemini Live.
-//    Transitions to greeting when the first agent transcription arrives.
+//  Phase — listening  [audio mic path only]
+//    IDEA_BUBBLES float around the companion (top half).
+//    Mic waveform + "Tell me your story idea!" shown in bottom half.
+//    Agent greeting words appear in the bottom area as they arrive — user
+//    still speaks their topic into the live mic.
+//    Transitions to → conjuring on tool_call:research_topic.
 //
-//  Phase 2 — greeting  [both paths]
-//    Text/suggestion mode enters here immediately (topic sent as text turn).
-//    Agent greeting appears word-by-word; "Conjuring…" shows while researching.
+//  Phase — conjuring  [both paths]
+//    Text/suggestion mode enters here immediately (topic already sent as text turn).
+//    IDEA_BUBBLES exit; "Conjuring your adventure…" shown while story is built.
 //    StoryFlowOrchestrator transitions to STORY_TRANSITION on sessionStatus ACTIVE.
 
 import { useState, useEffect, useRef } from 'react';
@@ -79,18 +80,16 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const { setMessageHandler, greeting, sendAudio, isConnected, sessionMode } = useSession();
   const { amplitude, startCapture, stopCapture } = useAudioCapture();
 
-  // Two-phase state:
-  //   voice_capture — audio mic path: user speaks topic (no pre-set topic)
-  //   greeting      — text/suggestion path (pre-set topic) OR first agent speech arrived
-  const [phase, setPhase] = useState<'voice_capture' | 'greeting'>(
-    currentStoryTopic ? 'greeting' : 'voice_capture',
+  // listening — audio mic path: user hasn't spoken topic yet
+  // conjuring — research started (audio) OR text/suggestion mode (direct)
+  const [phase, setPhase] = useState<'listening' | 'conjuring'>(
+    currentStoryTopic ? 'conjuring' : 'listening',
   );
 
-  // Greeting display state
+  // Greeting text accumulated from agent transcriptions
   const agentTextRef = useRef('');
   const [agentText, setAgentText] = useState('');
   const [typedCount, setTypedCount] = useState(0);
-  const [isResearching, setIsResearching] = useState(false);
   const greetingScrollRef = useRef<HTMLDivElement | null>(null);
 
   // ── Auto-launch on mount ──────────────────────────────────────────────────
@@ -111,32 +110,34 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     agentTextRef.current = '';
     setAgentText('');
     setTypedCount(0);
-    setIsResearching(false);
     setMessageHandler((msg) => {
       if (msg.type === 'transcription' && msg.text) {
-        // First agent speech → leave voice_capture phase
-        setPhase('greeting');
+        // Accumulate greeting text — stay in listening phase so mic stays visible.
+        // User still needs to speak their topic; we only switch on research_topic.
         const prev = agentTextRef.current;
         const sep = prev && !prev.endsWith(' ') && !msg.text.startsWith(' ') ? ' ' : '';
         agentTextRef.current += sep + msg.text;
         setAgentText(agentTextRef.current);
       }
       if (msg.type === 'tool_call' && msg.name === 'research_topic') {
-        // Research started (agent may have skipped a greeting) → show greeting phase
-        setPhase('greeting');
-        setIsResearching(true);
+        // Agent received the topic and started research — now show conjuring state
+        setPhase('conjuring');
       }
     });
     return () => setMessageHandler(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Mic streaming — audio mode ────────────────────────────────────────────
+  // ── Mic streaming ─────────────────────────────────────────────────────────
+  // Deps: only isConnected + sessionMode — startCapture/stopCapture/sendAudio are
+  // intentionally omitted because startCapture changes identity whenever isCapturing
+  // flips, which would cause the effect to restart and re-fetch the worklet each time.
   useEffect(() => {
     if (!isConnected || sessionMode !== 'audio') return;
     startCapture((chunk) => sendAudio(chunk)).catch(console.error);
     return () => stopCapture();
-  }, [isConnected, sessionMode, startCapture, stopCapture, sendAudio]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isConnected, sessionMode]);
 
   // ── Greeting typewriter ───────────────────────────────────────────────────
   useEffect(() => {
@@ -210,9 +211,9 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         }}
       />
 
-      {/* ── IDEA_BUBBLES — voice_capture phase only ─────────────────────────── */}
+      {/* ── IDEA_BUBBLES — listening phase only ────────────────────────────── */}
       <AnimatePresence>
-        {phase === 'voice_capture' &&
+        {phase === 'listening' &&
           IDEA_BUBBLES.map((b, i) => (
             <motion.div
               key={b.emoji}
@@ -251,7 +252,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           ))}
       </AnimatePresence>
 
-      {/* ── Companion — fixed at transition position throughout ─────────────── */}
+      {/* ── Companion — fixed throughout ────────────────────────────────────── */}
       <motion.div
         initial={{ opacity: 0, scale: 0.85, x: '-50%' }}
         animate={{ opacity: 1, scale: 1, x: '-50%' }}
@@ -267,7 +268,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         <CompanionPlaceholder state="casting_spell" size={200} />
       </motion.div>
 
-      {/* ── Bottom half content — switches between phases ───────────────────── */}
+      {/* ── Bottom content area ─────────────────────────────────────────────── */}
       <div
         style={{
           position: 'fixed',
@@ -277,17 +278,17 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: 'center',
-          padding: '0 28px',
+          padding: '0 28px calc(40px + env(safe-area-inset-bottom))',
           zIndex: 10,
+          gap: 16,
         }}
       >
         <AnimatePresence mode="wait">
 
-          {/* ── Phase 1: voice_capture ── */}
-          {phase === 'voice_capture' && (
+          {/* ── Phase: listening (audio mic path) ── */}
+          {phase === 'listening' && (
             <motion.div
-              key="voice-capture"
+              key="listening"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -16, transition: { duration: 0.25 } }}
@@ -296,25 +297,66 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 20,
+                gap: 16,
                 width: '100%',
+                flex: 1,
+                minHeight: 0,
               }}
             >
-              <p
-                style={{
-                  fontFamily: 'var(--wt-font-display)',
-                  fontSize: 22, fontWeight: 700,
-                  color: 'var(--wt-text-primary)',
-                  textAlign: 'center',
-                  margin: 0,
-                  textShadow: '0 0 20px rgba(139,159,212,0.3)',
-                }}
-              >
-                Tell me your story idea!
-              </p>
+              {/* Greeting typewriter — appears as agent speaks, sits above mic UI */}
+              <AnimatePresence>
+                {displayGreeting ? (
+                  <motion.div
+                    key="greeting-in-listening"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    ref={greetingScrollRef}
+                    className="story-text"
+                    style={{
+                      fontFamily: 'var(--wt-font-primary)',
+                      fontSize: 18,
+                      lineHeight: 1.7,
+                      color: 'var(--wt-text-primary)',
+                      textAlign: 'center',
+                      maxWidth: 340,
+                      maxHeight: '18vh',
+                      overflowY: 'auto',
+                      scrollbarWidth: 'none',
+                      flex: '0 1 auto',
+                    }}
+                  >
+                    {visibleGreetingWordsWithEmotion.map(({ word, emotion }, i) => (
+                      <span key={i}>
+                        <StreamingWord text={word} emotion={emotion} index={i} instant={false} />{' '}
+                      </span>
+                    ))}
+                  </motion.div>
+                ) : (
+                  <motion.p
+                    key="prompt"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                    style={{
+                      fontFamily: 'var(--wt-font-display)',
+                      fontSize: 22, fontWeight: 700,
+                      color: 'var(--wt-text-primary)',
+                      textAlign: 'center',
+                      margin: 0,
+                      textShadow: '0 0 20px rgba(139,159,212,0.3)',
+                    }}
+                  >
+                    Tell me your story idea!
+                  </motion.p>
+                )}
+              </AnimatePresence>
+
+              {/* Spacer pushes mic to bottom */}
+              <div style={{ flex: 1 }} />
 
               {/* Mic visualizer — amplitude-driven glow rings */}
-              <div style={{ position: 'relative', width: 80, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ position: 'relative', width: 80, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {/* Outer ring — breathes with amplitude */}
                 <motion.div
                   animate={{
@@ -344,7 +386,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                     border: '1.5px solid rgba(255,209,102,0.4)',
                   }}
                 />
-                {/* Mic button core */}
+                {/* Mic core */}
                 <div
                   style={{
                     width: 72, height: 72,
@@ -364,7 +406,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 </div>
               </div>
 
-              {/* Listening indicator */}
+              {/* Listening pulse */}
               <motion.p
                 animate={{ opacity: [0.45, 0.85, 0.45] }}
                 transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
@@ -375,6 +417,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                   textAlign: 'center',
                   letterSpacing: '0.06em',
                   margin: 0,
+                  flexShrink: 0,
                 }}
               >
                 Listening…
@@ -382,10 +425,10 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
             </motion.div>
           )}
 
-          {/* ── Phase 2: greeting ── */}
-          {phase === 'greeting' && (
+          {/* ── Phase: conjuring (research started or text mode) ── */}
+          {phase === 'conjuring' && (
             <motion.div
-              key="greeting"
+              key="conjuring"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -394,15 +437,17 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 14,
                 width: '100%',
+                flex: 1,
               }}
             >
-              {/* Greeting typewriter */}
+              {/* Greeting text if it arrived before phase switch */}
               <AnimatePresence>
                 {displayGreeting && (
                   <motion.div
-                    key="greeting-text"
+                    key="greeting-in-conjuring"
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.4, ease: 'easeOut' }}
@@ -410,13 +455,12 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                     className="story-text"
                     style={{
                       fontFamily: 'var(--wt-font-primary)',
-                      fontSize: 20,
-                      lineHeight: 1.72,
+                      fontSize: 18,
+                      lineHeight: 1.7,
                       color: 'var(--wt-text-primary)',
                       textAlign: 'center',
-                      padding: '0 12px',
                       maxWidth: 340,
-                      maxHeight: '28vh',
+                      maxHeight: '22vh',
                       overflowY: 'auto',
                       scrollbarWidth: 'none',
                     }}
@@ -430,28 +474,20 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 )}
               </AnimatePresence>
 
-              {/* "Conjuring…" — shown before greeting arrives and while researching */}
-              <AnimatePresence>
-                {(!displayGreeting || isResearching) && (
-                  <motion.p
-                    key="conjuring"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: [0.35, 0.75, 0.35] }}
-                    exit={{ opacity: 0, transition: { duration: 0.25, repeat: 0 } }}
-                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                    style={{
-                      fontFamily: 'var(--wt-font-primary)',
-                      fontSize: 15, fontWeight: 400,
-                      color: 'var(--wt-text-muted)',
-                      textAlign: 'center',
-                      letterSpacing: '0.06em',
-                      margin: 0,
-                    }}
-                  >
-                    Conjuring your adventure…
-                  </motion.p>
-                )}
-              </AnimatePresence>
+              <motion.p
+                animate={{ opacity: [0.35, 0.75, 0.35] }}
+                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                style={{
+                  fontFamily: 'var(--wt-font-primary)',
+                  fontSize: 15, fontWeight: 400,
+                  color: 'var(--wt-text-muted)',
+                  textAlign: 'center',
+                  letterSpacing: '0.06em',
+                  margin: 0,
+                }}
+              >
+                Conjuring your adventure…
+              </motion.p>
             </motion.div>
           )}
 

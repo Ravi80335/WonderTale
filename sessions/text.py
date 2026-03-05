@@ -96,7 +96,7 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
 
         # ── Turn complete ─────────────────────────────────────────────
         if event.is_final_response():
-            await ws.send_json({"type": "turn_complete"})
+            pass  # await ws.send_json({"type": "turn_complete"})  # disabled — frontend UX test
 
 
 async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:

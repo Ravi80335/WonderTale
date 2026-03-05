@@ -5,8 +5,10 @@ import { useRef, useState, useCallback } from 'react';
 
 // ── VAD constants ─────────────────────────────────────────────────────────────
 // amplitude is mean-absolute Float32 (0–1) from the worklet.
-// Room noise is ~0.001–0.005; quiet speech starts around 0.01–0.02.
-const SILENCE_THRESHOLD = 0.01;
+// Room noise is ~0.001–0.010; quiet speech starts around 0.015–0.025.
+// Threshold raised to 0.02 to filter ambient noise (fan, HVAC, room tone)
+// that would otherwise continuously saturate the upstream at ~30 KB/s.
+const SILENCE_THRESHOLD = 0.02;
 // How long to keep sending after speech drops below threshold (ms).
 // Prevents clipping word endings and inter-word silences.
 const SPEECH_HOLD_MS = 400;

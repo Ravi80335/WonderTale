@@ -11,6 +11,7 @@ Three concurrent coroutines per connection:
 
 downstream_loop emits these message types to the client:
   Binary              — raw PCM audio (24 kHz, 16-bit, mono)
+  {type:"user_transcription"} — child's speech → text (input_audio_transcription, finished only)
   {type:"transcription"}  — agent speech → text (output_audio_transcription, finished only)
   {type:"tool_call"}      — agent started calling a tool (triggers loading state in UI)
   {type:"tool_result"}    — tool returned (needed for CONNECTING→ACTIVE transition)
@@ -62,6 +63,7 @@ async def audio_mode_session(
             response_modalities=RUN_CONFIG.response_modalities,
             speech_config=RUN_CONFIG.speech_config,
             streaming_mode=RUN_CONFIG.streaming_mode,
+            input_audio_transcription=types.AudioTranscriptionConfig(),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             enable_affective_dialog=True,
             context_window_compression=RUN_CONFIG.context_window_compression,
@@ -72,6 +74,12 @@ async def audio_mode_session(
         logger.info("Resuming audio session [token=%s...]", resume_token[:20])
 
     live_queue = LiveRequestQueue()
+
+    # Gate that drain_loop waits on before sending media messages.
+    # Set by downstream_loop after tool_result:generate_story is sent to the client,
+    # guaranteeing tool_call/tool_result frames arrive at the frontend before
+    # illustration / accessibility_text / story_choices / quiz_data.
+    story_ready_event = asyncio.Event()
 
     async def upstream_loop():
         """Client → LiveRequestQueue (audio + text + profile)."""
@@ -165,6 +173,17 @@ async def audio_mode_session(
                         ):
                             await ws.send_bytes(part.inline_data.data)
 
+                # ── Input transcription (user speech → text) ─────────────────
+                # Gemini Live produces these when input_audio_transcription is set.
+                # Forwarding to the client lets the UI show what the child said.
+                if event.input_transcription:
+                    if event.input_transcription.finished and event.input_transcription.text:
+                        logger.debug("User said: %s", event.input_transcription.text.strip())
+                        await ws.send_json({
+                            "type": "user_transcription",
+                            "text": event.input_transcription.text.strip(),
+                        })
+
                 # ── Output transcription (agent speech → text) ────────────────
                 # Only emit the *finished* transcription (not intermediate partials)
                 # so the client accumulates one clean sentence per utterance rather
@@ -191,11 +210,16 @@ async def audio_mode_session(
                     seen_tool_calls.discard(fr.name)
                     logger.info("Audio tool result: %s", fr.name)
                     await ws.send_json({"type": "tool_result", "name": fr.name})
+                    # Unblock drain_loop once generate_story result is confirmed sent.
+                    # This ensures illustration/accessibility_text/choices/quiz arrive
+                    # at the client AFTER the tool_call/tool_result ordering is complete.
+                    if fr.name == "generate_story":
+                        story_ready_event.set()
 
                 # ── Turn complete ─────────────────────────────────────────────
                 if event.is_final_response():
                     seen_tool_calls.clear()
-                    await ws.send_json({"type": "turn_complete"})
+                    # await ws.send_json({"type": "turn_complete"})  # disabled — frontend UX test
 
                 # ── Barge-in / interrupted ────────────────────────────────────
                 if event.interrupted:
@@ -219,13 +243,19 @@ async def audio_mode_session(
                 await ws.send_json({"type": "error", "message": str(e)})
             except Exception:
                 pass
+        finally:
+            # Always unblock drain_loop so it doesn't hang on error or disconnect.
+            story_ready_event.set()
 
     try:
         upstream_task = asyncio.create_task(upstream_loop())
         downstream_task = asyncio.create_task(downstream_loop())
-        # Phase 3: drain illustration/accessibility messages to client
+        # Phase 3: drain illustration/accessibility messages to client.
+        # gate=story_ready_event ensures media messages are sent AFTER
+        # tool_call/tool_result frames so the frontend state machine sees
+        # correct ordering regardless of ADK stream delivery timing.
         media_task = asyncio.create_task(
-            drain_loop(session.id, ws.send_json)
+            drain_loop(session.id, ws.send_json, gate=story_ready_event)
         )
 
         _done, pending = await asyncio.wait(

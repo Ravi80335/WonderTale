@@ -189,7 +189,7 @@ export default function StoryLibrary() {
       <div style={{ flex: 1, position: "relative", zIndex: 2 }}>
         <ConstellationCanvas
           profile={profile}
-          stories={recentStories}
+          stories={recentStories.reverse()}
           mode="library"
           onStarSelect={(story) => setSelectedStory(story)}
           onProfileTap={() => setShowParentGate(true)}

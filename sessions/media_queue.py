@@ -49,7 +49,11 @@ async def push(session_id: str, message: dict[str, Any]) -> None:
         await q.put(message)
 
 
-async def drain_loop(session_id: str, send_fn) -> None:
+async def drain_loop(
+    session_id: str,
+    send_fn,
+    gate: asyncio.Event | None = None,
+) -> None:
     """
     Drain the session queue and forward each message via send_fn.
 
@@ -59,7 +63,23 @@ async def drain_loop(session_id: str, send_fn) -> None:
         session_id: The session whose queue to drain.
         send_fn: An async callable that accepts a dict and sends it to the client.
                  Typically: ws.send_json
+        gate: Optional asyncio.Event. When provided the loop waits for the event
+              to be set before draining any messages. Use this to guarantee that
+              tool_call / tool_result frames (delivered via the ADK event stream)
+              are sent to the client BEFORE illustration / accessibility_text /
+              story_choices / quiz_data from the media queue — even though the
+              tools complete and push their side-effects before the ADK stream
+              delivers the corresponding function-call events.
+              The gate should be set by downstream_loop after it sends
+              tool_result:generate_story. A 120-second timeout prevents the
+              drain loop from hanging if an error occurs before the gate is set.
     """
+    if gate is not None:
+        try:
+            await asyncio.wait_for(gate.wait(), timeout=120.0)
+        except asyncio.TimeoutError:
+            pass  # Proceed anyway — better to send out-of-order than not at all
+
     q = _queues.get(session_id)
     if q is None:
         return
