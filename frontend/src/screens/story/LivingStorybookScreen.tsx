@@ -65,7 +65,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     storyChapters,
   } = useApp();
 
-  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext, isThinking, isAgentSpeaking } = useSession();
+  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext, isThinking, isAgentSpeaking } =
+    useSession();
   const { subscription, handleSubscriptionUpdate } = useSubscription();
 
   // Wand (story branching) is a Plus-only feature. When subscription is null
@@ -139,6 +140,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const chaptersRef = useRef<ChapterData[]>(_initialChapters);
   const [currentChapterIdx, setCurrentChapterIdx] = useState(0);
   const currentChapterIdxRef = useRef(0);
+  const allChaptersDone = chapters.length >= 3;
   // Saves the active slide position when the user browses a previous chapter so
   // swiping back to the latest chapter restores where they were.
   // In replay mode, pre-seed with the last chapter's starting slide so the first
@@ -171,6 +173,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // story-choice continuations without a stale closure.
   const showInterruptionRef = useRef(false);
   showInterruptionRef.current = showInterruption;
+  // Ref mirror for storyDone — allows the WS message handler to detect chapter
+  // boundary completions without stale closure (storyDone is not in handleMessage deps).
+  const storyDoneRef = useRef(false);
+  storyDoneRef.current = storyDone;
   const currentTranscriptionRef = useRef("");
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
@@ -344,6 +350,32 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             setCurrentResearchFact(null);
             setTranscriptions([]);
             currentTranscriptionRef.current = "";
+          } else if (!isReplay && storyDoneRef.current) {
+            // Verbal continuation without the InterruptionOverlay (no Wand tap).
+            // The model called generate_story in response to the child's spoken choice
+            // and new chapter content is arriving. Transition the chapter exactly as
+            // handleSelectChoice would, but without closing overlays (already closed).
+            const nextStart = slidesRef.current.length;
+            savedLatestSlideIdxRef.current = nextStart;
+            const newChapter: ChapterData = { startSlideIdx: nextStart, illustrationUrl: null };
+            const newChapters = [...chaptersRef.current, newChapter];
+            chaptersRef.current = newChapters;
+            const nextChapterIdx = newChapters.length - 1;
+            currentChapterIdxRef.current = nextChapterIdx;
+            setChapters(newChapters);
+            setCurrentChapterIdx(nextChapterIdx);
+            currentSlideIdxRef.current = nextStart;
+            setCurrentSlideIdx(nextStart);
+            setTypedCount(0);
+            hasContentRef.current = false;
+            setStoryDone(false);
+            setShowEndButton(false);
+            setCurrentIllustrationUrl(null);
+            setStorySegments([]);
+            setStoryChoices(null);
+            setCurrentResearchFact(null);
+            setTranscriptions([]);
+            currentTranscriptionRef.current = "";
           }
 
           slidesRef.current = [...slidesRef.current, text];
@@ -391,7 +423,17 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stopAudio, setStoryBookState, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions, setCurrentIllustrationUrl, currentResearchFact, handleSubscriptionUpdate],
+    [
+      stopAudio,
+      setStoryBookState,
+      setCurrentResearchFact,
+      setStorySegments,
+      setStoryChoices,
+      setQuizQuestions,
+      setCurrentIllustrationUrl,
+      currentResearchFact,
+      handleSubscriptionUpdate,
+    ],
   );
 
   // ── Register message handler — flush buffered events from transition screen ──
@@ -405,16 +447,19 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // ── Microphone for barge-in ──────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!isConnected || sessionMode !== "audio") return;
+    if (!isConnected || sessionMode !== "audio" || allChaptersDone) return;
     let active = true;
     // bypassVAD: send continuous audio so the Gemini Live BIDI session stays alive
     // during and after story narration (child is quiet while listening).
     // Without this, client-side VAD drops all silence frames → server receives nothing
     // → session becomes unresponsive once the narration turn completes.
     // Echo cancellation suppresses the story playback from re-entering the mic.
-    startCapture((chunk) => {
-      if (active) sendAudio(chunk);
-    }, { bypassVAD: true }).catch(() => {
+    startCapture(
+      (chunk) => {
+        if (active) sendAudio(chunk);
+      },
+      { bypassVAD: true },
+    ).catch(() => {
       // Microphone unavailable — story continues in listen-only mode
     });
     return () => {
@@ -422,7 +467,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       stopCapture();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConnected, sessionMode]);
+  }, [isConnected, sessionMode, allChaptersDone]);
 
   // ── Cleanup on unmount ───────────────────────────────────────────────────────
 
@@ -788,7 +833,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         isReplayMode={isReplay}
         onStoryEnd={() => onStoryEnd(startedAsReplayRef.current)}
         wandInvitation={wandInvitation}
-        canUseWand={canUseWand}
+        canUseWand={canUseWand && !allChaptersDone}
       />
 
       {/* z50: Discover Panel — story recap + real facts + interactive quiz */}
@@ -825,7 +870,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
       {/* z40: Interruption Overlay — wand tap, voice + choice cards */}
       <AnimatePresence>
-        {showInterruption && <InterruptionOverlay onDismiss={handleDismissInterruption} choices={activeChoices} onSelectChoice={handleSelectChoice} micAmplitude={micAmplitude} />}
+        {showInterruption && (
+          <InterruptionOverlay onDismiss={handleDismissInterruption} choices={activeChoices} onSelectChoice={handleSelectChoice} micAmplitude={micAmplitude} />
+        )}
       </AnimatePresence>
 
       {/* Crystalline loading indicator */}

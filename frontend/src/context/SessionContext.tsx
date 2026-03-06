@@ -154,12 +154,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setGreeting(greetingRef.current.trim());
     }
 
-    // Advance to ACTIVE — and navigate to StoryTransitionScreen — once research
-    // is done.  Waiting for research_topic tool_result means the long API wait
-    // (10+ s) stays on VoiceInputScreen while the companion animates, and the
-    // transition animation plays while story generation is already underway.
+    // Advance to ACTIVE — and navigate to StoryTransitionScreen — once the first
+    // meaningful tool has completed.  Primary trigger: research_topic (normal flow,
+    // fires after ~15 s of research so the transition plays while story generates).
+    // Fallback: generate_story (catches cases where the model skips research_topic
+    // and calls generate_story directly, which would otherwise leave the session
+    // stuck on VoiceInputScreen).
     if (statusRef.current === "CONNECTING") {
-      if (msg.type === "tool_result" && msg.name === "research_topic") {
+      if (
+        msg.type === "tool_result" &&
+        (msg.name === "research_topic" || msg.name === "generate_story")
+      ) {
         statusRef.current = "ACTIVE";
         setSessionStatus("ACTIVE");
       }

@@ -81,6 +81,16 @@ async def audio_mode_session(
     # illustration / accessibility_text / story_choices / quiz_data.
     story_ready_event = asyncio.Event()
 
+    # State for verbal choice injection at chapter boundaries.
+    # After each chapter narration ends (is_final_response fires post-generate_story),
+    # the next user_transcription is injected as "STORY_CHOICE: <text>" so the model
+    # calls generate_story immediately without entering teacher mode.
+    # Cleared on: injection fire, interrupted, new generate_story tool_call.
+    choice_state = {
+        "chapter_done_pending_final": False,  # generate_story returned; awaiting is_final_response
+        "injection_enabled": False,           # is_final_response fired; ready to inject next speech
+    }
+
     async def upstream_loop():
         """Client → LiveRequestQueue (audio + text + profile)."""
         try:
@@ -204,6 +214,18 @@ async def audio_mode_session(
                                     parts=[types.Part(text=f"Tell me a story about {text}")],
                                 )
                             )
+                        elif research_started and choice_state["injection_enabled"] and text:
+                            # Chapter boundary: narration + wonder question finished.
+                            # Inject the verbal response as STORY_CHOICE so the model
+                            # calls generate_story immediately rather than entering teacher mode.
+                            choice_state["injection_enabled"] = False
+                            logger.info("Verbal choice injection at chapter boundary: %s", text)
+                            live_queue.send_content(
+                                types.Content(
+                                    role="user",
+                                    parts=[types.Part(text=f"STORY_CHOICE: {text}")],
+                                )
+                            )
 
                 # ── Output transcription (agent speech → text) ────────────────
                 # Only emit the *finished* transcription (not intermediate partials)
@@ -227,6 +249,15 @@ async def audio_mode_session(
                         await ws.send_json({"type": "tool_call", "name": fc.name})
                         if fc.name == "research_topic":
                             research_started = True  # Stop text injection
+                        elif fc.name == "generate_story":
+                            # New chapter starting — disable injection until this chapter ends
+                            choice_state["chapter_done_pending_final"] = False
+                            choice_state["injection_enabled"] = False
+                            if not research_started:
+                                logger.warning(
+                                    "generate_story called without research_topic — "
+                                    "model skipped research (prompt instruction not followed)"
+                                )
 
                 # ── Tool responses ────────────────────────────────────────────
                 for fr in event.get_function_responses():
@@ -238,15 +269,30 @@ async def audio_mode_session(
                     # at the client AFTER the tool_call/tool_result ordering is complete.
                     if fr.name == "generate_story":
                         story_ready_event.set()
+                        # Mark that a chapter just completed — arm the injection gate.
+                        # injection_enabled is set True by is_final_response() below once
+                        # the model finishes narrating and asking its wonder question.
+                        choice_state["chapter_done_pending_final"] = True
+                        choice_state["injection_enabled"] = False
 
                 # ── Turn complete ─────────────────────────────────────────────
                 if event.is_final_response():
                     seen_tool_calls.clear()
                     # await ws.send_json({"type": "turn_complete"})  # disabled — frontend UX test
+                    # If a chapter just finished narrating (wonder question included),
+                    # enable verbal choice injection for the child's next utterance.
+                    if choice_state["chapter_done_pending_final"]:
+                        choice_state["chapter_done_pending_final"] = False
+                        choice_state["injection_enabled"] = True
+                        logger.debug("Chapter boundary reached — verbal STORY_CHOICE injection armed")
 
                 # ── Barge-in / interrupted ────────────────────────────────────
                 if event.interrupted:
                     seen_tool_calls.clear()
+                    # Barge-in during narration: cancel chapter boundary detection so
+                    # we don't inject STORY_CHOICE for a mid-chapter question.
+                    choice_state["chapter_done_pending_final"] = False
+                    choice_state["injection_enabled"] = False
                     await ws.send_json({"type": "interrupted"})
 
                 # ── Session resumption handle ─────────────────────────────────
