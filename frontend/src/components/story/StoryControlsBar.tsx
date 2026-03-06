@@ -39,16 +39,16 @@ export default function StoryControlsBar({
   return (
     <div
       style={{
-        position: 'fixed',
-        bottom: 'calc(20px + env(safe-area-inset-bottom))',
+        position: "fixed",
+        bottom: "calc(20px + env(safe-area-inset-bottom))",
         left: 0,
         right: 0,
-        zIndex: 'var(--wt-z-controls)' as unknown as number,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 20px',
-        pointerEvents: 'none',
+        zIndex: "var(--wt-z-controls)" as unknown as number,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "0 20px",
+        pointerEvents: "none",
       }}
     >
       {/* Left: Discover */}
@@ -70,7 +70,7 @@ export default function StoryControlsBar({
           enterDelay={0}
         />
       ) : (
-        <div style={{ width: 64, height: 64, pointerEvents: 'none' }} />
+        <div style={{ width: 64, height: 64, pointerEvents: "none" }} />
       )}
 
       {/* Center: Story Complete (appears after story ends) */}
@@ -81,26 +81,28 @@ export default function StoryControlsBar({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 24 }}
-            style={{ pointerEvents: 'auto' }}
+            transition={{ type: "spring", stiffness: 200, damping: 24 }}
+            style={{ pointerEvents: "auto" }}
           >
             <motion.button
               onClick={onStoryEnd}
               whileHover={{ opacity: 0.85 }}
               whileTap={{ scale: 0.95, opacity: 1 }}
               style={{
-                padding: '8px 22px',
-                borderRadius: 'var(--wt-radius-full)',
-                background: endButtonPrimary ? 'var(--wt-accent-gold)' : 'rgba(255,248,240,0.07)',
-                border: endButtonPrimary ? 'none' : '1px solid rgba(255,248,240,0.18)',
-                cursor: 'pointer',
-                fontFamily: 'var(--wt-font-primary)',
+                padding: "8px 22px",
+                borderRadius: "var(--wt-radius-full)",
+                background: endButtonPrimary ? "var(--wt-accent-gold)" : "rgba(255,248,240,0.07)",
+                border: endButtonPrimary ? "none" : "1px solid rgba(255,248,240,0.18)",
+                cursor: "pointer",
+                fontFamily: "var(--wt-font-primary)",
                 fontSize: 13,
                 fontWeight: endButtonPrimary ? 700 : 500,
-                color: endButtonPrimary ? 'var(--wt-text-on-accent)' : 'rgba(255,248,240,0.7)',
-                whiteSpace: 'nowrap',
-                letterSpacing: '0.04em',
-                boxShadow: endButtonPrimary ? '0 0 18px rgba(255,209,102,0.35)' : 'none',
+                color: endButtonPrimary ? "var(--wt-text-on-accent)" : "rgba(255,248,240,0.7)",
+                whiteSpace: "nowrap",
+                letterSpacing: "0.04em",
+                boxShadow: endButtonPrimary ? "0 0 18px rgba(255,209,102,0.35)" : "none",
+                backdropFilter: endButtonPrimary ? "none" : "blur(8px)",
+                WebkitBackdropFilter: endButtonPrimary ? "none" : "blur(8px)",
               }}
             >
               Story Complete ✦
@@ -132,26 +134,28 @@ export default function StoryControlsBar({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 24 }}
-            style={{ pointerEvents: 'auto' }}
+            transition={{ type: "spring", stiffness: 200, damping: 24 }}
+            style={{ pointerEvents: "auto" }}
           >
             <motion.button
               onClick={onStoryEnd}
               whileHover={{ opacity: 0.92 }}
               whileTap={{ scale: 0.95, opacity: 1 }}
               style={{
-                padding: '8px 22px',
-                borderRadius: 'var(--wt-radius-full)',
-                background: endButtonPrimary ? 'var(--wt-accent-gold)' : 'rgba(255,248,240,0.07)',
-                border: endButtonPrimary ? 'none' : '1px solid rgba(255,248,240,0.18)',
-                cursor: 'pointer',
-                fontFamily: 'var(--wt-font-primary)',
+                padding: "8px 22px",
+                borderRadius: "var(--wt-radius-full)",
+                background: endButtonPrimary ? "var(--wt-accent-gold)" : "rgba(255,248,240,0.07)",
+                border: endButtonPrimary ? "none" : "1px solid rgba(255,248,240,0.18)",
+                cursor: "pointer",
+                fontFamily: "var(--wt-font-primary)",
                 fontSize: 13,
                 fontWeight: endButtonPrimary ? 700 : 500,
-                color: endButtonPrimary ? 'var(--wt-text-on-accent)' : 'rgba(255,248,240,0.7)',
-                whiteSpace: 'nowrap',
-                letterSpacing: '0.04em',
-                boxShadow: endButtonPrimary ? '0 0 18px rgba(255,209,102,0.35)' : 'none',
+                color: endButtonPrimary ? "var(--wt-text-on-accent)" : "rgba(255,248,240,0.7)",
+                whiteSpace: "nowrap",
+                letterSpacing: "0.04em",
+                boxShadow: endButtonPrimary ? "0 0 18px rgba(255,209,102,0.35)" : "none",
+                backdropFilter: endButtonPrimary ? "none" : "blur(8px)",
+                WebkitBackdropFilter: endButtonPrimary ? "none" : "blur(8px)",
               }}
             >
               Story Complete ✦
@@ -160,7 +164,7 @@ export default function StoryControlsBar({
         </AnimatePresence>
       ) : (
         // Invisible spacer keeps Discover button left-aligned when wand is hidden
-        <div style={{ width: 64, height: 64, pointerEvents: 'none' }} />
+        <div style={{ width: 64, height: 64, pointerEvents: "none" }} />
       )}
     </div>
   );

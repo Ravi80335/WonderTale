@@ -41,6 +41,8 @@ export type SessionStatus = 'IDLE' | 'CONNECTING' | 'ACTIVE';
 interface SessionContextValue {
   /** Current lifecycle phase of the WS session. */
   sessionStatus: SessionStatus;
+  /** Server-provided error message if the connection drops or fails. */
+  sessionError: string | null;
   /** True once the WebSocket handshake is complete. */
   isConnected: boolean;
   /** 'audio' = Gemini Live bidi; 'text' = text-only agent. */
@@ -104,6 +106,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>("IDLE");
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [greeting, setGreeting] = useState("");
   const greetingRef = useRef("");
   const [sessionMode, setSessionMode] = useState<"audio" | "text">("audio");
@@ -152,6 +155,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (msg.type === "transcription" && msg.text && statusRef.current === "CONNECTING") {
       greetingRef.current += msg.text + " ";
       setGreeting(greetingRef.current.trim());
+    }
+
+    if (msg.type === "error") {
+      setSessionError(msg.message || "An unknown error occurred.");
     }
 
     // Advance to ACTIVE — and navigate to StoryTransitionScreen — once the first
@@ -271,6 +278,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Note: pendingResumeRef is NOT cleared here — it may have been set by
       // sendResumeContext() before startSession is called for replay continuation.
       setGreeting("");
+      setSessionError(null);
       setSessionMode(mode);
       updateStatus("CONNECTING");
       connect(resumeTokenRef.current ?? undefined, mode);
@@ -291,6 +299,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     pendingTopicRef.current = null;
     greetingRef.current = "";
     setGreeting("");
+    setSessionError(null);
     // Clear resume token — next story starts a fresh session
     resumeTokenRef.current = null;
     sessionStorage.removeItem("wondertale_resume_token");
@@ -315,6 +324,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     <SessionCtx.Provider
       value={{
         sessionStatus,
+        sessionError,
         isConnected,
         sessionMode,
         greeting,

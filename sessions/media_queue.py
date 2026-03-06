@@ -13,15 +13,21 @@ Usage:
 """
 
 import asyncio
+import logging
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 # Map session_id → asyncio.Queue
+# maxsize guards against runaway background tasks OOM-ing the process when a
+# session ends while illustration / choices / quiz tasks are still in flight.
+_MAX_QUEUE_SIZE = 200
 _queues: dict[str, asyncio.Queue] = {}
 
 
 def create_queue(session_id: str) -> asyncio.Queue:
     """Create and register a media queue for a session."""
-    q: asyncio.Queue = asyncio.Queue()
+    q: asyncio.Queue = asyncio.Queue(maxsize=_MAX_QUEUE_SIZE)
     _queues[session_id] = q
     return q
 
@@ -43,10 +49,20 @@ def destroy_queue(session_id: str) -> None:
 
 
 async def push(session_id: str, message: dict[str, Any]) -> None:
-    """Push a media message to the session's queue (no-op if session unknown)."""
+    """Push a media message to the session's queue (no-op if session unknown).
+
+    Uses put_nowait so background tasks never block waiting for a full queue —
+    they just drop the message and log a warning if the queue is full.
+    """
     q = _queues.get(session_id)
     if q is not None:
-        await q.put(message)
+        try:
+            q.put_nowait(message)
+        except asyncio.QueueFull:
+            logger.warning(
+                "[MediaQueue] Queue full for session %s — dropping message type=%s",
+                session_id[:8], message.get("type", "?"),
+            )
 
 
 async def drain_loop(
@@ -84,6 +100,9 @@ async def drain_loop(
     if q is None:
         return
 
+    consecutive_failures = 0
+    _MAX_CONSECUTIVE_FAILURES = 5
+
     while True:
         try:
             msg = await asyncio.wait_for(q.get(), timeout=60.0)
@@ -99,5 +118,17 @@ async def drain_loop(
 
         try:
             await send_fn(msg)
+            consecutive_failures = 0  # reset on success
         except Exception as e:
-            print(f"[MediaQueue] Failed to send media message: {e}")
+            consecutive_failures += 1
+            logger.warning(
+                "[MediaQueue] Failed to send media message (attempt %d/%d): %s",
+                consecutive_failures, _MAX_CONSECUTIVE_FAILURES, e,
+            )
+            if consecutive_failures >= _MAX_CONSECUTIVE_FAILURES:
+                logger.error(
+                    "[MediaQueue] %d consecutive send failures — WebSocket likely dead, "
+                    "stopping drain loop for session %s",
+                    consecutive_failures, session_id[:8],
+                )
+                break

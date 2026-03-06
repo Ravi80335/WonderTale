@@ -4,10 +4,11 @@ WonderTale — Audio Mode Session
 Handles run_live() bidi streaming via the Gemini Live API (native audio).
 Active when AUDIO_MODE=true.
 
-Three concurrent coroutines per connection:
+Four concurrent tasks per connection:
   upstream_loop   — client audio/text/profile → LiveRequestQueue
   downstream_loop — ADK run_live() events → client WebSocket
   drain_loop      — per-session asyncio.Queue → client (illustrations, text, choices, quiz)
+  timeout_task    — fires after SESSION_TIMEOUT_SECONDS; closes live_queue cleanly
 
 downstream_loop emits these message types to the client:
   Binary              — raw PCM audio (24 kHz, 16-bit, mono)
@@ -18,6 +19,7 @@ downstream_loop emits these message types to the client:
   {type:"turn_complete"}  — agent turn finished
   {type:"interrupted"}    — barge-in detected; client should stop audio rendering
   {type:"session_resumption"} — new resumption handle to persist
+  {type:"session_timeout"}   — session ended after 10 minutes
   {type:"error"}          — fatal downstream error
 """
 
@@ -27,6 +29,8 @@ import logging
 import traceback
 import uuid
 
+from datetime import datetime, timezone
+
 from fastapi import WebSocket, WebSocketDisconnect
 from google.adk.agents import RunConfig
 from google.adk.agents.live_request_queue import LiveRequestQueue
@@ -34,9 +38,19 @@ from google.genai import types
 
 from core import RUN_CONFIG
 from core import audio_runner
+from db import get_db
 from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
+from sessions.session_timeout import SESSION_TIMEOUT_SECONDS, session_timeout_task
+from subscriptions.models import TIER_CONFIG, SubscriptionTier
+from subscriptions.service import SubscriptionService
+
+# Silence timeout for upstream ws.receive() in audio mode.
+# Audio sessions have natural quiet periods so we use a longer window than text mode.
+# After this duration with no client message we log a warning but do NOT disconnect —
+# the downstream_loop / timeout_task handle the actual session lifecycle.
+_UPSTREAM_RECV_SILENCE_TIMEOUT = 120  # seconds
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +109,23 @@ async def audio_mode_session(
         """Client → LiveRequestQueue (audio + text + profile)."""
         try:
             while True:
-                data = await ws.receive()
+                # ── Silence guard ─────────────────────────────────────────────
+                # ws.receive() can hang indefinitely when a TCP connection dies
+                # silently (phone screen off, network drop, etc.). We cap it so
+                # the coroutine doesn't leak. We do NOT close the session here —
+                # just log a warning and keep waiting. The timeout_task and
+                # downstream_loop handle the actual session lifecycle.
+                try:
+                    data = await asyncio.wait_for(
+                        ws.receive(), timeout=_UPSTREAM_RECV_SILENCE_TIMEOUT
+                    )
+                except asyncio.TimeoutError:
+                    logger.debug(
+                        "Upstream silence (%ds) — client quiet but still connected [user=%s]",
+                        _UPSTREAM_RECV_SILENCE_TIMEOUT, user_id[:8],
+                    )
+                    # In audio mode this is normal (child is listening). Continue.
+                    continue
 
                 if data.get("type") == "websocket.disconnect":
                     break
@@ -119,6 +149,42 @@ async def audio_mode_session(
                         live_queue.send_content(content)
 
                     elif msg_type == "profile":
+                        # ── Early limit check ───────────────────────────────────
+                        # Check the daily story limit before the LLM greets the
+                        # child, so the client is notified immediately rather than
+                        # after research + story generation API calls are spent.
+                        _limit_hit = False
+                        try:
+                            async with get_db() as sub_db:
+                                sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
+                                if sub is not None:
+                                    tier = SubscriptionTier(sub.tier)
+                                    max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
+                                    now = datetime.now(timezone.utc)
+                                    reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
+                                    already_reset = now.date() > reset_at.date()
+                                    if not already_reset and sub.stories_used_today >= max_stories:
+                                        logger.info(
+                                            "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
+                                            user_id[:8], sub.stories_used_today, max_stories,
+                                        )
+                                        await ws.send_json({
+                                            "type": "limit_reached",
+                                            "limit_type": "stories",
+                                            "message": "You've reached your daily story limit. Come back tomorrow!",
+                                        })
+                                        _limit_hit = True
+                        except Exception as e:
+                            logger.warning("Early limit pre-check failed (non-fatal): %s", e)
+
+                        if _limit_hit:
+                            # Close the Gemini Live stream — this ends run_live() iteration,
+                            # causing downstream_loop to finish → asyncio.wait fires → all
+                            # remaining tasks are cancelled and the session tears down.
+                            logger.info("Ending audio session due to story limit [user=%s]", user_id[:8])
+                            live_queue.close()
+                            break
+
                         apply_profile(session, msg, live_queue)
 
                     elif msg_type == "story_resume":
@@ -243,13 +309,14 @@ async def audio_mode_session(
                 #   1. Show the loading crystal while research/story are running
                 #   2. Transition from CONNECTING → ACTIVE when research_topic returns
                 for fc in event.get_function_calls():
-                    if fc.name not in seen_tool_calls:
-                        seen_tool_calls.add(fc.name)
-                        logger.info("Audio tool call: %s", fc.name)
-                        await ws.send_json({"type": "tool_call", "name": fc.name})
-                        if fc.name == "research_topic":
+                    _fc_name: str = fc.name or ""
+                    if _fc_name and _fc_name not in seen_tool_calls:
+                        seen_tool_calls.add(_fc_name)
+                        logger.info("Audio tool call: %s", _fc_name)
+                        await ws.send_json({"type": "tool_call", "name": _fc_name})
+                        if _fc_name == "research_topic":
                             research_started = True  # Stop text injection
-                        elif fc.name == "generate_story":
+                        elif _fc_name == "generate_story":
                             # New chapter starting — disable injection until this chapter ends
                             choice_state["chapter_done_pending_final"] = False
                             choice_state["injection_enabled"] = False
@@ -261,13 +328,15 @@ async def audio_mode_session(
 
                 # ── Tool responses ────────────────────────────────────────────
                 for fr in event.get_function_responses():
-                    seen_tool_calls.discard(fr.name)
-                    logger.info("Audio tool result: %s", fr.name)
-                    await ws.send_json({"type": "tool_result", "name": fr.name})
+                    _fr_name: str = fr.name or ""
+                    if _fr_name:
+                        seen_tool_calls.discard(_fr_name)
+                    logger.info("Audio tool result: %s", _fr_name)
+                    await ws.send_json({"type": "tool_result", "name": _fr_name})
                     # Unblock drain_loop once generate_story result is confirmed sent.
                     # This ensures illustration/accessibility_text/choices/quiz arrive
                     # at the client AFTER the tool_call/tool_result ordering is complete.
-                    if fr.name == "generate_story":
+                    if _fr_name == "generate_story":
                         story_ready_event.set()
                         # Mark that a chapter just completed — arm the injection gate.
                         # injection_enabled is set True by is_final_response() below once
@@ -310,6 +379,7 @@ async def audio_mode_session(
             logger.error("Downstream error: %s\n%s", e, traceback.format_exc())
             try:
                 await ws.send_json({"type": "error", "message": str(e)})
+                await ws.close(code=1011, reason="Internal Error")
             except Exception:
                 pass
         finally:
@@ -326,9 +396,20 @@ async def audio_mode_session(
         media_task = asyncio.create_task(
             drain_loop(session.id, ws.send_json, gate=story_ready_event)
         )
+        # 10-minute wall-clock session limit.
+        # kill_fn=live_queue.close ends the Gemini Live stream gracefully, which
+        # causes downstream_loop's run_live() iteration to finish → FIRST_COMPLETED
+        # fires → all remaining tasks are cancelled.
+        _timeout_task = asyncio.create_task(
+            session_timeout_task(
+                send_fn=ws.send_json,
+                kill_fn=live_queue.close,
+                user_id=user_id,
+            )
+        )
 
         _done, pending = await asyncio.wait(
-            [upstream_task, downstream_task, media_task],
+            [upstream_task, downstream_task, media_task, _timeout_task],
             return_when=asyncio.FIRST_COMPLETED,
         )
 
@@ -342,6 +423,7 @@ async def audio_mode_session(
     except Exception as e:
         logger.error("Session error: %s\n%s", e, traceback.format_exc())
     finally:
+        # Idempotent — safe to call even if timeout_task already closed it.
         live_queue.close()
         destroy_queue(session.id)
-        logger.info("Audio session ended [session_id=%s]", session.id)
+        logger.info("Audio session ended [session_id=%s user=%s]", session.id, user_id[:8])

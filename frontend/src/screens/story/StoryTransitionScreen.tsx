@@ -30,7 +30,7 @@ const CREAM  = '#FFF8F0';
 const GOLDEN_ANGLE = 2.39996;
 
 // ── Speed: set < 1 to slow-motion for debugging, 1 = normal ──────────────────
-const SPEED_FACTOR = 0.33; // 0.33 = 3× slow-mo — change to 1.0 for production
+const SPEED_FACTOR = 0.2; // 0.33 = 3× slow-mo — change to 1.0 for production
 
 const T_RAW = {
   VORTEX:      350,

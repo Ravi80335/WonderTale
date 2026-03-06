@@ -8,13 +8,13 @@
 // and are only routed to the Discover panel for the "WonderTale Said" section.
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { useSwipeable } from "react-swipeable";
 import AmbientParticles from "../../components/AmbientParticles";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
 import CompanionCorner from "../../components/story/CompanionCorner";
 import InterruptionOverlay from "../../components/story/InterruptionOverlay";
-import StoryCrystal from "../../components/story/StoryCrystal";
+// import StoryCrystal from "../../components/story/StoryCrystal";
 import StoryIllustrationLayer from "../../components/story/StoryIllustrationLayer";
 import StoryTextPanel from "../../components/story/StoryTextPanel";
 import StoryControlsBar from "../../components/story/StoryControlsBar";
@@ -159,7 +159,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // even after isReplaySession becomes false during a continuation.
   const startedAsReplayRef = useRef(isReplaySession);
   const [storyDone, setStoryDone] = useState(false);
-  const [showEndButton, setShowEndButton] = useState(false);
+  const [showEndButton, setShowEndButton] = useState(startedAsReplayRef.current);
 
   // Only show image loading if we aren't already initialized with an illustration and we aren't replaying
   const [_imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
@@ -167,6 +167,11 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [wandInvitation, setWandInvitation] = useState(false);
   // Accumulates WonderTale's conversational turns for the Discover panel
   const [transcriptions, setTranscriptions] = useState<string[]>([]);
+  const [lastTurnTranscription, setLastTurnTranscription] = useState("");
+  // Chapter transition waiting text (between previous chapter and first new segment)
+  const [chapterTransitionText, setChapterTransitionText] = useState("");
+  const [chapterTransitionTypedCount, setChapterTransitionTypedCount] = useState(0);
+  const [showChapterTransitionText, setShowChapterTransitionText] = useState(false);
 
   const isPausedRef = useRef(false);
   isPausedRef.current = isPaused;
@@ -178,6 +183,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // boundary completions without stale closure (storyDone is not in handleMessage deps).
   const storyDoneRef = useRef(false);
   storyDoneRef.current = storyDone;
+  const showChapterTransitionTextRef = useRef(false);
+  showChapterTransitionTextRef.current = showChapterTransitionText;
   const currentTranscriptionRef = useRef("");
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
@@ -195,6 +202,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     if (storyIllustrations.length === 0) return;
 
     hasHydratedReplayRef.current = true;
+    startedAsReplayRef.current = true;
     slidesRef.current = storySegments;
     setSlides(storySegments);
     setStoryBookState("NARRATING");
@@ -228,9 +236,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     // (default) or the very last slide.
     savedLatestSlideIdxRef.current = newChapters[newChapters.length - 1].startSlideIdx;
     setTypedCount(firstWords);
-    setStoryDone(false);
-    setShowEndButton(false);
+    setStoryDone(true);
+    setShowEndButton(true);
     setIsReplayAutoAdvancePaused(false);
+    setShowChapterTransitionText(false);
+    setChapterTransitionText("");
+    setChapterTransitionTypedCount(0);
+    setLastTurnTranscription("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReplay, storySegments, storyChapters, storyIllustrations]);
 
@@ -241,6 +253,21 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       setImageLoading(false);
     }
   }, [isReplay, storySegments.length, currentIllustrationUrl]);
+
+  // Prevent accidental page refresh or tab close during a live story session
+  useEffect(() => {
+    if (isReplaySession) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Most modern browsers will show a generic warning dialog.
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isReplaySession]);
 
   const { startCapture, stopCapture, amplitude: micAmplitude } = useAudioCapture();
 
@@ -272,6 +299,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           const text = msg.text?.trim();
           if (!text) break;
           currentTranscriptionRef.current += (currentTranscriptionRef.current ? " " : "") + text;
+          if (showChapterTransitionTextRef.current) {
+            setChapterTransitionText((prev) => `${prev}${prev ? " " : ""}${text}`);
+          }
           break;
         }
 
@@ -280,6 +310,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           if (currentTranscriptionRef.current) {
             const captured = currentTranscriptionRef.current;
             currentTranscriptionRef.current = "";
+            setLastTurnTranscription(captured);
             setTranscriptions((prev) => [...prev, captured]);
           }
           // storyDone is triggered by the slide auto-advance effect, not here.
@@ -312,6 +343,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
           // Each segment becomes a new slide. Words are typed in the interval below.
           const text = msg.text ?? "";
           if (!text) break;
+          setShowChapterTransitionText(false);
+          setChapterTransitionText("");
+          setChapterTransitionTypedCount(0);
 
           // ── Audio mode: verbal story-choice continuation ───────────────────
           // In audio mode, the child may speak their branch choice rather than
@@ -345,11 +379,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             setIsPaused(false);
             setShowInterruption(false);
             setShowChoice(false);
-            setCurrentIllustrationUrl(null);
+            setShowChapterTransitionText(true);
+            setChapterTransitionText("");
+            setChapterTransitionTypedCount(0);
             setStorySegments([]);
             setStoryChoices(null);
             setCurrentResearchFact(null);
             setTranscriptions([]);
+            setLastTurnTranscription("");
             currentTranscriptionRef.current = "";
           } else if (!isReplay && storyDoneRef.current) {
             // Verbal continuation without the InterruptionOverlay (no Wand tap).
@@ -371,11 +408,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             hasContentRef.current = false;
             setStoryDone(false);
             setShowEndButton(false);
-            setCurrentIllustrationUrl(null);
+            setShowChapterTransitionText(true);
+            setChapterTransitionText("");
+            setChapterTransitionTypedCount(0);
             setStorySegments([]);
             setStoryChoices(null);
             setCurrentResearchFact(null);
             setTranscriptions([]);
+            setLastTurnTranscription("");
             currentTranscriptionRef.current = "";
           }
 
@@ -492,6 +532,15 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => clearInterval(timer);
   }, [isReplay]);
 
+  // ── Chapter transition transcription typewriter ─────────────────────────────
+  useEffect(() => {
+    if (!showChapterTransitionText) return;
+    const words = chapterTransitionText.split(/\s+/).filter(Boolean);
+    if (words.length === 0 || chapterTransitionTypedCount >= words.length) return;
+    const t = setTimeout(() => setChapterTransitionTypedCount((c) => c + 1), 65);
+    return () => clearTimeout(t);
+  }, [showChapterTransitionText, chapterTransitionText, chapterTransitionTypedCount]);
+
   // ── Slide auto-advance — fires when all words of the current slide are typed ──
 
   useEffect(() => {
@@ -574,18 +623,20 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       hasContentRef.current = false;
       setStoryDone(false);
       setShowEndButton(false);
+      setShowChapterTransitionText(true);
+      setChapterTransitionText("");
+      setChapterTransitionTypedCount(0);
       setDiscoverQuestionIdx(0);
       setShowCompanionHint(false);
       setDiscoverIdleStage("none");
       setRevealAnswerSignal(0);
-      // Clear illustration canvas while new chapter loads
-      setCurrentIllustrationUrl(null);
       // Clear choices + segment context for the new branch.
       // Quiz questions intentionally NOT reset — they accumulate across chapters.
       setStorySegments([]);
       setStoryChoices(null);
       setCurrentResearchFact(null);
       setTranscriptions([]);
+      setLastTurnTranscription("");
       currentTranscriptionRef.current = "";
 
       const direction = choice.story_direction || choice.description || choice.label;
@@ -707,6 +758,10 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // Smooth progress across all slides + within the current slide
   const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
   const isCurrentSlideTyping = typedCount < slideWords.length;
+  const isChapterTransitionActive = showChapterTransitionText && currentSlideIdx >= slides.length;
+  const transitionWords = chapterTransitionText.split(/\s+/).filter(Boolean);
+  const panelSlideText = isChapterTransitionActive ? chapterTransitionText : (slides[currentSlideIdx] ?? "");
+  const panelTypedCount = isChapterTransitionActive ? chapterTransitionTypedCount : typedCount;
   const progressPct = slides.length > 0 ? Math.min(100, ((currentSlideIdx + typedCount / Math.max(slideWords.length, 1)) / slides.length) * 100) : 0;
 
   // Real AI choices when available, generic fallbacks otherwise
@@ -724,7 +779,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // Keep it independent from basic Wand visibility.
   const prevInvitationGateRef = useRef(false);
   useEffect(() => {
-    const invitationGate = canShowWand && storyDone;
+    // Only pulse Wand when a LIVE chapter finishes; avoid pulsing immediately
+    // upon opening a replay where storyDone is true from the start.
+    const invitationGate = canShowWand && storyDone && !isReplay;
     if (!invitationGate) {
       prevInvitationGateRef.current = false;
       setWandInvitation(false);
@@ -736,9 +793,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     setWandInvitation(true);
     const t = setTimeout(() => setWandInvitation(false), 2800);
     return () => clearTimeout(t);
-  }, [canShowWand, storyDone]);
+
+    //
+  }, [canShowWand, storyDone, isReplay]);
 
   // Discover gets occasional random invitation pulses (separate from Wand).
+  // First pulse happens very quickly when button appears, subsequent pulses stagger.
+  const isFirstDiscoverPulseRef = useRef(true);
   useEffect(() => {
     if (!showDiscoverButton || showDiscover || overlayActive) {
       setDiscoverInvitation(false);
@@ -749,15 +810,23 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     let cancelled = false;
 
     const scheduleNext = () => {
-      const delayMs = 18000 + Math.floor(Math.random() * 18000); // 18s..36s
+      // First pulse happens after 1.2s in replay (gives entrance animation time), or 2-4s in live mode.
+      const delayMs = isFirstDiscoverPulseRef.current ? (isReplay ? 1200 : 2000 + Math.random() * 2000) : 15000 + Math.floor(Math.random() * 15000);
+
       inviteShowTimer = setTimeout(() => {
         if (cancelled) return;
+        // Mark first pulse as done ONLY when it actually fires.
+        // This survives React 18 StrictMode mount/unmount/remount cycles.
+        isFirstDiscoverPulseRef.current = false;
+
         setDiscoverInvitation(true);
         inviteHideTimer = setTimeout(() => {
           if (cancelled) return;
           setDiscoverInvitation(false);
           scheduleNext();
         }, 4200);
+
+        //
       }, delayMs);
     };
 
@@ -768,7 +837,18 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       if (inviteHideTimer) clearTimeout(inviteHideTimer);
       setDiscoverInvitation(false);
     };
-  }, [showDiscoverButton, showDiscover, overlayActive]);
+  }, [showDiscoverButton, showDiscover, overlayActive, isReplay]);
+
+  const validChapters = chapters.filter((ch, i) => ch.illustrationUrl !== null || i === 0);
+  const dotIndicatorTotal = validChapters.length;
+  let activeDotIndex = 1;
+  let validCount = 0;
+  for (let i = 0; i <= currentChapterIdx; i++) {
+    if (chapters[i].illustrationUrl !== null || i === 0) {
+      validCount++;
+      activeDotIndex = validCount;
+    }
+  }
 
   return (
     <div
@@ -787,16 +867,16 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       <StoryIllustrationLayer
         illustrationUrl={currentIllustrationUrl}
         dimmed={illustrationDimmed}
-        indicatorIndex={currentChapterIdx + 1}
-        indicatorTotal={chapters.length}
-        swipeable={chapters.length > 1}
+        indicatorIndex={activeDotIndex}
+        indicatorTotal={dotIndicatorTotal}
+        swipeable={validChapters.length > 1}
       />
 
       {/* z5: Ambient particles */}
       <AmbientParticles theme={ambientTheme} count={30} />
 
       {/* Orbiting loading dots — shown in illustration area until first segment arrives */}
-      <AnimatePresence>
+      {/* <AnimatePresence>
         {slides.length === 0 && !isReplay && (
           <motion.div
             key="crystal"
@@ -816,7 +896,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             <StoryCrystal />
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence> */}
 
       {/* z20: Companion Mini — 96px top-right, stays visible during interruption */}
       <CompanionCorner
@@ -837,21 +917,22 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
       {/* z10: Story Text Panel — slide-based word typing */}
       <StoryTextPanel
-        isWaiting={slides.length === 0 && !isReplay}
-        currentSlideText={slides[currentSlideIdx] ?? ""}
+        isEmptyWaiting={(slides.length === 0 && !isReplay) || isChapterTransitionActive}
+        currentSlideText={panelSlideText}
         slideIndex={currentSlideIdx}
         totalSlides={slides.length}
-        typedCount={typedCount}
+        typedCount={panelTypedCount}
         progressPct={progressPct}
         isPaused={isPaused}
         showInterruption={showInterruption}
         showChoice={showChoice}
-        canNavigateSegments={(isReplay || storyDone) && slides.length > 1 && !isCurrentSlideTyping}
+        forceCursorVisible={isChapterTransitionActive}
+        canNavigateSegments={(isReplay || storyDone) && !isChapterTransitionActive && slides.length > 1 && !isCurrentSlideTyping}
         canGoPrevSegment={currentSlideIdx > 0}
         canGoNextSegment={currentSlideIdx < slides.length - 1}
         onPrevSegment={() => jumpToSlide(currentSlideIdx - 1)}
         onNextSegment={() => jumpToSlide(currentSlideIdx + 1)}
-        disableWordAnimation={isReplay || storyDone}
+        disableWordAnimation={isReplay || storyDone || (isChapterTransitionActive && transitionWords.length === 0)}
         onInteractionStart={() => {
           if (isReplay) setIsStoryPanelInteracting(true);
         }}
@@ -920,7 +1001,13 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       {/* z40: Interruption Overlay — wand tap, voice + choice cards */}
       <AnimatePresence>
         {showInterruption && (
-          <InterruptionOverlay onDismiss={handleDismissInterruption} choices={activeChoices} onSelectChoice={handleSelectChoice} micAmplitude={micAmplitude} />
+          <InterruptionOverlay
+            onDismiss={handleDismissInterruption}
+            choices={activeChoices}
+            onSelectChoice={handleSelectChoice}
+            promptText={lastTurnTranscription}
+            micAmplitude={micAmplitude}
+          />
         )}
       </AnimatePresence>
 

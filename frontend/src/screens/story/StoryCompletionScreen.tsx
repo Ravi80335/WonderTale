@@ -27,7 +27,7 @@ interface StoryCompletionScreenProps {
 }
 
 export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }: StoryCompletionScreenProps) {
-  const { recentStories, currentIllustrationUrl, storySegments, quizQuestions, updateStories } = useApp();
+  const { recentStories, currentIllustrationUrl, updateStories } = useApp();
   const { userId, profile } = useAuth();
   const [phase, setPhase] = useState<CompletionPhase>("SKY_FORMING");
   const [newStory, setNewStory] = useState<RecentStory | null>(null);
@@ -103,14 +103,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
     ];
     return options[seed];
   }, [profile.name, topic]);
-  const estimatedMinutes = useMemo(() => {
-    const words = storySegments.join(" ").split(/\s+/).filter(Boolean).length;
-    if (words <= 0) return 1;
-    // Approximate read/listen pace for child-friendly narration
-    return Math.max(1, Math.round(words / 120));
-  }, [storySegments]);
   const completionThumb = newStory?.thumbnailUrl ?? newStory?.thumbnailBase64 ?? currentIllustrationUrl ?? null;
-  const resolvedFactsCount = (newStory?.factsCount && newStory.factsCount > 0) ? newStory.factsCount : (quizQuestions?.length ?? 0);
 
   const handleAnotherStory = () => {
     if (transitionState !== "IDLE") return;

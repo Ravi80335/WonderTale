@@ -29,7 +29,9 @@ interface Props {
   onInteractionStart?: () => void;
   onInteractionEnd?: () => void;
   /** True while waiting for the first story segment — shows cursor in empty state */
-  isWaiting?: boolean;
+  isEmptyWaiting?: boolean;
+  /** Keep cursor visible even when text is fully typed (used during chapter-transition wait). */
+  forceCursorVisible?: boolean;
 }
 
 const FACT_WORD_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
@@ -83,7 +85,8 @@ export default function StoryTextPanel({
   disableWordAnimation = false,
   onInteractionStart,
   onInteractionEnd,
-  isWaiting = false,
+  isEmptyWaiting = false,
+  forceCursorVisible = false,
 }: Props) {
   const textScrollRef = useRef<HTMLDivElement | null>(null);
   const words = currentSlideText.split(/\s+/).filter(Boolean);
@@ -93,6 +96,7 @@ export default function StoryTextPanel({
     emotion: inferEmotion(word, i > 0 ? visibleWords[i - 1] : null),
   }));
   const isTyping = typedCount < words.length;
+  const isWaiting = isEmptyWaiting && words.length === 0;
   const overlayOpen = showInterruption || showChoice;
   const showNavCarets = canNavigateSegments && !isTyping;
 
@@ -120,7 +124,8 @@ export default function StoryTextPanel({
         bottom: 0,
         left: 0,
         right: 0,
-        background: "linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)",
+        background:
+          !isWaiting || progressPct > 0 ? "linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)" : "transparent",
         backdropFilter: "blur(3px)",
         WebkitBackdropFilter: "blur(3px)",
         zIndex: "var(--wt-z-text-panel)" as unknown as number,
@@ -143,27 +148,29 @@ export default function StoryTextPanel({
         }}
       >
         {/* Overall story progress bar */}
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 3,
-            background: "rgba(255,248,240,0.08)",
-            zIndex: 10,
-          }}
-        >
-          <motion.div
-            animate={{ width: `${progressPct}%` }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
+        {(!isWaiting || progressPct > 0) && (
+          <div
             style={{
-              height: "100%",
-              background: "linear-gradient(90deg, var(--wt-accent-amber), var(--wt-accent-gold))",
-              boxShadow: "0 0 6px rgba(240,183,117,0.5)",
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              background: "rgba(255,248,240,0.08)",
+              zIndex: 10,
             }}
-          />
-        </div>
+          >
+            <motion.div
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+              style={{
+                height: "100%",
+                background: "linear-gradient(90deg, var(--wt-accent-amber), var(--wt-accent-gold))",
+                boxShadow: "0 0 6px rgba(240,183,117,0.5)",
+              }}
+            />
+          </div>
+        )}
 
         <motion.button
           whileHover={showNavCarets && canGoPrevSegment ? { x: -3, scale: 1.08 } : {}}
@@ -238,22 +245,24 @@ export default function StoryTextPanel({
                     <StreamingWord text={word} emotion={emotion} index={i} instant={disableWordAnimation} />{" "}
                   </span>
                 ))}
-                <MagicCursor visible={(isTyping || (isWaiting && words.length === 0)) && !isPaused && !overlayOpen} />
+                <MagicCursor visible={!isWaiting && (forceCursorVisible || isTyping) && !isPaused && !overlayOpen} pulseBoost={false} />
                 <div style={{ height: 140 }} />
               </motion.div>
             </AnimatePresence>
           </div>
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: 140,
-              background: "linear-gradient(0deg, rgba(13,13,26,0.95) 0%, rgba(13,13,26,0) 100%)",
-              pointerEvents: "none",
-            }}
-          />
+          {(!isWaiting || progressPct > 0) && (
+            <div
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 140,
+                background: "linear-gradient(0deg, rgba(13,13,26,0.95) 0%, rgba(13,13,26,0) 100%)",
+                pointerEvents: "none",
+              }}
+            />
+          )}
         </div>
 
         <motion.button
@@ -284,6 +293,20 @@ export default function StoryTextPanel({
           </svg>
         </motion.button>
       </div>
+
+      {isWaiting && (
+        <div
+          style={{
+            position: "fixed",
+            left: 70,
+            bottom: 140,
+            pointerEvents: "none",
+            zIndex: 11,
+          }}
+        >
+          <MagicCursor visible={true} pulseBoost={true} />
+        </div>
+      )}
     </div>
   );
 }

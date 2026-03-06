@@ -11,8 +11,9 @@
 // StoryFlowOrchestrator transitions to STORY_TRANSITION on sessionStatus ACTIVE.
 
 import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import CompanionPlaceholder from '../../components/CompanionPlaceholder';
+import { motion, AnimatePresence } from "framer-motion";
+import LottiePlayer from "../../components/LottiePlayer";
+import mascotOnChairUrl from "../../assets/lottie/mascot on chair.lottie?url";
 import { useApp } from '../../context/AppContext';
 import { useSession } from '../../context/SessionContext';
 import { useAudioCapture } from '../../hooks/useAudioCapture';
@@ -75,40 +76,46 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   const { currentStoryTopic } = useApp();
   const { setMessageHandler, greeting, sendAudio, isConnected, sessionMode, isThinking } = useSession();
   const { amplitude, startCapture, stopCapture } = useAudioCapture();
-  const launchModeRef = useRef<'audio' | 'text'>(currentStoryTopic ? 'text' : 'audio');
-  const isAudioLaunch = launchModeRef.current === 'audio';
+  const launchModeRef = useRef<"audio" | "text">(currentStoryTopic ? "text" : "audio");
+  const isAudioLaunch = launchModeRef.current === "audio";
 
   // Greeting text accumulated from agent transcriptions
-  const agentTextRef = useRef('');
-  const [agentText, setAgentText] = useState('');
+  const agentTextRef = useRef("");
+  const [agentText, setAgentText] = useState("");
   const [typedCount, setTypedCount] = useState(0);
   const greetingScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Limit-reached overlay state
+  const [limitMessage, setLimitMessage] = useState<string | null>(null);
 
   // ── Auto-launch on mount ──────────────────────────────────────────────────
   const launchedRef = useRef(false);
   useEffect(() => {
     if (launchedRef.current) return;
     launchedRef.current = true;
-    if (launchModeRef.current === 'text') {
-      onLaunch(currentStoryTopic, 'text');
+    if (launchModeRef.current === "text") {
+      onLaunch(currentStoryTopic, "text");
     } else {
-      onLaunch('', 'audio');
+      onLaunch("", "audio");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── WS message handler ────────────────────────────────────────────────────
   useEffect(() => {
-    agentTextRef.current = '';
-    setAgentText('');
+    agentTextRef.current = "";
+    setAgentText("");
     setTypedCount(0);
     setMessageHandler((msg) => {
-      if (msg.type === 'transcription' && msg.text) {
+      if (msg.type === "transcription" && msg.text) {
         // Accumulate greeting text for shared typewriter area.
         const prev = agentTextRef.current;
-        const sep = prev && !prev.endsWith(' ') && !msg.text.startsWith(' ') ? ' ' : '';
+        const sep = prev && !prev.endsWith(" ") && !msg.text.startsWith(" ") ? " " : "";
         agentTextRef.current += sep + msg.text;
         setAgentText(agentTextRef.current);
+      }
+      if (msg.type === "limit_reached") {
+        setLimitMessage(msg.message);
       }
     });
     return () => setMessageHandler(null);
@@ -120,7 +127,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   // intentionally omitted because startCapture changes identity whenever isCapturing
   // flips, which would cause the effect to restart and re-fetch the worklet each time.
   useEffect(() => {
-    if (!isConnected || sessionMode !== 'audio') return;
+    if (!isConnected || sessionMode !== "audio") return;
     // bypassVAD: send continuous audio so the Gemini Live BIDI session stays
     // alive while the agent greets the child. Without this, client-side VAD
     // drops all silence frames → server receives nothing → closes the session
@@ -134,14 +141,14 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   useEffect(() => {
     const words = (agentText || greeting).split(/\s+/).filter(Boolean);
     if (typedCount >= words.length) return;
-    const t = setTimeout(() => setTypedCount(c => c + 1), 65);
+    const t = setTimeout(() => setTypedCount((c) => c + 1), 65);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typedCount, agentText, greeting]);
 
   useEffect(() => {
     if (!greetingScrollRef.current) return;
-    greetingScrollRef.current.scrollTo({ top: greetingScrollRef.current.scrollHeight, behavior: 'auto' });
+    greetingScrollRef.current.scrollTo({ top: greetingScrollRef.current.scrollHeight, behavior: "auto" });
   }, [typedCount]);
 
   // ── Derived ───────────────────────────────────────────────────────────────
@@ -159,31 +166,32 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   return (
     <div
       style={{
-        position: 'fixed',
+        position: "fixed",
         inset: 0,
-        background: 'var(--wt-bg-story)',
-        overflow: 'hidden',
+        background: "var(--wt-bg-story)",
+        overflow: "hidden",
       }}
     >
       {/* Back button */}
       <button
         onClick={onBack}
         style={{
-          position: 'absolute',
-          top: 'calc(16px + env(safe-area-inset-top))',
+          position: "absolute",
+          top: "calc(16px + env(safe-area-inset-top))",
           left: 16,
-          background: 'rgba(45,53,97,0.6)',
-          border: '1px solid rgba(255,248,240,0.1)',
-          borderRadius: 'var(--wt-radius-full)',
-          cursor: 'pointer',
-          color: 'var(--wt-text-muted)',
+          background: "rgba(45,53,97,0.6)",
+          border: "1px solid rgba(255,248,240,0.1)",
+          borderRadius: "var(--wt-radius-full)",
+          cursor: "pointer",
+          color: "var(--wt-text-muted)",
           fontSize: 18,
           zIndex: 60,
-          width: 44, height: 44,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backdropFilter: 'blur(8px)',
+          width: 44,
+          height: 44,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backdropFilter: "blur(8px)",
         }}
         aria-label="Go back"
       >
@@ -193,11 +201,13 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
       {/* Ambient glow */}
       <div
         style={{
-          position: 'absolute',
-          top: 0, left: '20%', right: '20%',
+          position: "absolute",
+          top: 0,
+          left: "20%",
+          right: "20%",
           height: 200,
-          background: 'radial-gradient(ellipse at top, rgba(139,159,212,0.12) 0%, transparent 70%)',
-          pointerEvents: 'none',
+          background: "radial-gradient(ellipse at top, rgba(139,159,212,0.12) 0%, transparent 70%)",
+          pointerEvents: "none",
           zIndex: 0,
         }}
       />
@@ -213,24 +223,26 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
             x: [0, i % 2 === 0 ? 5 : -5, 0],
           }}
           transition={{
-            opacity: { duration: 3.5 + i * 0.3, repeat: Infinity, ease: 'easeInOut' },
-            y:       { duration: 4   + i * 0.4, repeat: Infinity, ease: 'easeInOut' },
-            x:       { duration: 5   + i * 0.5, repeat: Infinity, ease: 'easeInOut' },
-            scale:   { duration: 0.5 },
+            opacity: { duration: 3.5 + i * 0.3, repeat: Infinity, ease: "easeInOut" },
+            y: { duration: 4 + i * 0.4, repeat: Infinity, ease: "easeInOut" },
+            x: { duration: 5 + i * 0.5, repeat: Infinity, ease: "easeInOut" },
+            scale: { duration: 0.5 },
           }}
           style={{
-            position: 'absolute',
-            left: b.x, top: b.y,
-            width: b.size, height: b.size,
-            borderRadius: '50%',
+            position: "absolute",
+            left: b.x,
+            top: b.y,
+            width: b.size,
+            height: b.size,
+            borderRadius: "50%",
             background: b.hue,
-            border: '1.5px solid rgba(255,248,240,0.15)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: `0 4px 16px ${b.hue.replace('0.25', '0.4')}`,
-            pointerEvents: 'none',
+            border: "1.5px solid rgba(255,248,240,0.15)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxShadow: `0 4px 16px ${b.hue.replace("0.25", "0.4")}`,
+            pointerEvents: "none",
             zIndex: 1,
             fontSize: b.size * 0.5,
           }}
@@ -241,31 +253,32 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
 
       {/* ── Companion — fixed throughout ────────────────────────────────────── */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.85, x: '-50%' }}
-        animate={{ opacity: 1, scale: 1, x: '-50%' }}
+        initial={{ opacity: 0, scale: 0.85, x: "-50%" }}
+        animate={{ opacity: 1, scale: 1, x: "-50%" }}
         transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         style={{
-          position: 'fixed',
+          position: "fixed",
           top: `calc(${TRANSITION_COMPANION_TOP_PCT * 100}% - 100px)`,
-          left: '50%',
+          left: "50%",
           zIndex: 50,
-          pointerEvents: 'none',
+          pointerEvents: "none",
         }}
       >
-        <CompanionPlaceholder state="casting_spell" size={200} />
+        <LottiePlayer src={mascotOnChairUrl} loop autoplay style={{ width: 200, height: 200 }} />
       </motion.div>
 
       {/* ── Bottom content area ─────────────────────────────────────────────── */}
       <div
         style={{
-          position: 'fixed',
-          left: 0, right: 0,
+          position: "fixed",
+          left: 0,
+          right: 0,
           top: `calc(${TRANSITION_COMPANION_TOP_PCT * 100}% + 116px)`,
           bottom: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          padding: '0 28px calc(40px + env(safe-area-inset-bottom))',
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          padding: "0 28px calc(40px + env(safe-area-inset-bottom))",
           zIndex: 10,
           gap: 16,
         }}
@@ -273,43 +286,69 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
           style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
             gap: 16,
-            width: '100%',
+            width: "100%",
             flex: 1,
             minHeight: 0,
           }}
         >
           {/* Greeting typewriter — shared in all entry modes */}
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            ref={greetingScrollRef}
-            className="story-text"
-            style={{
-              fontFamily: 'var(--wt-font-primary)',
-              fontSize: 18,
-              lineHeight: 1.7,
-              color: 'var(--wt-text-primary)',
-              textAlign: 'center',
-              maxWidth: 340,
-              maxHeight: '22vh',
-              overflowY: 'auto',
-              scrollbarWidth: 'none',
-              flex: '0 1 auto',
-            }}
-          >
-            {visibleGreetingWordsWithEmotion.map(({ word, emotion }, i) => (
-              <span key={i}>
-                <StreamingWord text={word} emotion={emotion} index={i} instant={false} />{' '}
-              </span>
-            ))}
-          </motion.div>
+          <div style={{ position: "relative", maxWidth: 340, width: "100%", flex: "0 1 auto" }}>
+            {/* Top fade */}
+            <div
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 32,
+                zIndex: 2,
+                background: "linear-gradient(to bottom, var(--wt-bg-story, #0d0d1a) 0%, transparent 100%)",
+                pointerEvents: "none",
+              }}
+            />
+            {/* Bottom fade */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 32,
+                zIndex: 2,
+                background: "linear-gradient(to top, var(--wt-bg-story, #0d0d1a) 0%, transparent 100%)",
+                pointerEvents: "none",
+              }}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: "easeOut" }}
+              ref={greetingScrollRef}
+              className="story-text"
+              style={{
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 18,
+                lineHeight: 1.7,
+                color: "var(--wt-text-primary)",
+                textAlign: "center",
+                maxHeight: "35vh",
+                overflowY: "auto",
+                scrollbarWidth: "none",
+              }}
+            >
+              {visibleGreetingWordsWithEmotion.map(({ word, emotion }, i) => (
+                <span key={i}>
+                  <StreamingWord text={word} emotion={emotion} index={i} instant={false} />{" "}
+                </span>
+              ))}
+            </motion.div>
+          </div>
 
           {/* Listening UI should appear only when session started from mic. */}
           {isAudioLaunch && (
@@ -318,19 +357,20 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
               <div style={{ flex: 1 }} />
 
               {/* Mic visualizer — amplitude-driven glow rings */}
-              <div style={{ position: 'relative', width: 80, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <div style={{ position: "relative", width: 80, height: 80, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                 {/* Outer ring — breathes with amplitude */}
                 <motion.div
                   animate={{
                     scale: 1 + vizAmp * 0.9,
                     opacity: 0.15 + vizAmp * 0.45,
                   }}
-                  transition={{ duration: 0.07, ease: 'linear' }}
+                  transition={{ duration: 0.07, ease: "linear" }}
                   style={{
-                    position: 'absolute',
-                    width: 96, height: 96,
-                    borderRadius: '50%',
-                    background: 'rgba(255,209,102,0.25)',
+                    position: "absolute",
+                    width: 96,
+                    height: 96,
+                    borderRadius: "50%",
+                    background: "rgba(255,209,102,0.25)",
                     boxShadow: `0 0 ${12 + vizAmp * 32}px rgba(255,209,102,0.5)`,
                   }}
                 />
@@ -340,25 +380,27 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                     scale: 1 + vizAmp * 0.5,
                     opacity: 0.25 + vizAmp * 0.4,
                   }}
-                  transition={{ duration: 0.07, ease: 'linear' }}
+                  transition={{ duration: 0.07, ease: "linear" }}
                   style={{
-                    position: 'absolute',
-                    width: 84, height: 84,
-                    borderRadius: '50%',
-                    border: '1.5px solid rgba(255,209,102,0.4)',
+                    position: "absolute",
+                    width: 84,
+                    height: 84,
+                    borderRadius: "50%",
+                    border: "1.5px solid rgba(255,209,102,0.4)",
                   }}
                 />
                 {/* Mic core */}
                 <div
                   style={{
-                    width: 72, height: 72,
-                    borderRadius: '50%',
-                    background: 'var(--wt-accent-gold)',
-                    boxShadow: 'var(--wt-glow-gold-active)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative',
+                    width: 72,
+                    height: 72,
+                    borderRadius: "50%",
+                    background: "var(--wt-accent-gold)",
+                    boxShadow: "var(--wt-glow-gold-active)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    position: "relative",
                     zIndex: 1,
                   }}
                 >
@@ -371,18 +413,19 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
               {/* Listening pulse */}
               <motion.p
                 animate={{ opacity: [0.45, 0.85, 0.45] }}
-                transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+                transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
                 style={{
-                  fontFamily: 'var(--wt-font-primary)',
-                  fontSize: 14, fontWeight: 400,
-                  color: isThinking ? 'var(--wt-accent-gold)' : 'var(--wt-text-muted)',
-                  textAlign: 'center',
-                  letterSpacing: '0.06em',
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 14,
+                  fontWeight: 400,
+                  color: isThinking ? "var(--wt-accent-gold)" : "var(--wt-text-muted)",
+                  textAlign: "center",
+                  letterSpacing: "0.06em",
                   margin: 0,
                   flexShrink: 0,
                 }}
               >
-                {isThinking ? 'Thinking…' : 'Listening…'}
+                {isThinking ? "Thinking…" : "Listening…"}
               </motion.p>
             </>
           )}
@@ -395,11 +438,122 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         animate={{ opacity: 0 }}
         transition={{ duration: 0.3 }}
         style={{
-          position: 'fixed', inset: 0, zIndex: 55,
-          background: 'rgba(255,248,235,0.15)',
-          pointerEvents: 'none',
+          position: "fixed",
+          inset: 0,
+          zIndex: 55,
+          background: "rgba(255,248,235,0.15)",
+          pointerEvents: "none",
         }}
       />
+
+      {/* Limit-reached overlay */}
+      <AnimatePresence>
+        {limitMessage && (
+          <motion.div
+            key="limit-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "rgba(10,10,24,0.75)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+              padding: "0 28px",
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.88, y: 20, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.05 }}
+              style={{
+                background: "linear-gradient(145deg, rgba(30,28,58,0.96) 0%, rgba(20,18,48,0.98) 100%)",
+                border: "1.5px solid rgba(255,209,102,0.25)",
+                borderRadius: 24,
+                boxShadow: "0 0 60px rgba(255,160,60,0.12), 0 24px 48px rgba(0,0,0,0.5)",
+                padding: "36px 28px 28px",
+                maxWidth: 340,
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 16,
+                textAlign: "center",
+              }}
+            >
+              {/* Moon icon with glow */}
+              <motion.div
+                animate={{ y: [0, -6, 0] }}
+                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                style={{ fontSize: 52, lineHeight: 1, filter: "drop-shadow(0 0 16px rgba(255,209,102,0.5))" }}
+              >
+                🌙
+              </motion.div>
+
+              <h2
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 20,
+                  fontWeight: 600,
+                  color: "var(--wt-text-primary)",
+                  margin: 0,
+                  lineHeight: 1.3,
+                }}
+              >
+                Time for Sweet Dreams! 🌟
+              </h2>
+
+              <p
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 15,
+                  color: "var(--wt-text-muted)",
+                  margin: 0,
+                  lineHeight: 1.6,
+                }}
+              >
+                {limitMessage}
+              </p>
+
+              {/* Decorative divider */}
+              <div
+                style={{
+                  width: 48,
+                  height: 1.5,
+                  borderRadius: 2,
+                  background: "linear-gradient(90deg, transparent, rgba(255,209,102,0.4), transparent)",
+                }}
+              />
+
+              <button
+                onClick={onBack}
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 15,
+                  fontWeight: 600,
+                  color: "#1A1A2E",
+                  background: "var(--wt-accent-gold)",
+                  border: "none",
+                  borderRadius: "var(--wt-radius-full)",
+                  padding: "12px 32px",
+                  cursor: "pointer",
+                  boxShadow: "var(--wt-glow-gold-active)",
+                  width: "100%",
+                  letterSpacing: "0.03em",
+                }}
+              >
+                Go Back
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

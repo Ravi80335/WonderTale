@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useSession } from "../../context/SessionContext";
+import { useApp } from "../../context/AppContext";
 import VoiceInputScreen from "./VoiceInputScreen";
 import StoryTransitionScreen from "./StoryTransitionScreen";
 import LivingStorybookScreen from "./LivingStorybookScreen";
@@ -32,8 +33,30 @@ export default function StoryFlowOrchestrator({
   setLibrarySlideDirection,
   performCurtainTransition,
 }: StoryFlowOrchestratorProps) {
-  const { startSession, endSession, sessionStatus } = useSession();
+  const { startSession, endSession, sessionStatus, sessionError, isConnected } = useSession();
+  const { isReplaySession } = useApp();
   const [storyTopic, setStoryTopic] = useState("");
+  const [showDisconnectError, setShowDisconnectError] = useState(false);
+
+  const displayError = showDisconnectError || !!sessionError;
+
+  // Track previous connection state to detect drops
+  const prevConnectedRef = useRef(isConnected);
+
+  useEffect(() => {
+    // If we transition from connected -> disconnected while in an active story
+    // screen (and it's not a replay), it means the connection dropped unexpectedly.
+    if (
+      prevConnectedRef.current &&
+      !isConnected &&
+      sessionStatus !== "IDLE" &&
+      !isReplaySession &&
+      (screen === "STORY_TRANSITION" || screen === "LIVING_STORYBOOK")
+    ) {
+      setShowDisconnectError(true);
+    }
+    prevConnectedRef.current = isConnected;
+  }, [isConnected, sessionStatus, screen, isReplaySession]);
 
   useEffect(() => {
     if (sessionStatus === "ACTIVE" && screen === "VOICE_INPUT") {
@@ -84,6 +107,16 @@ export default function StoryFlowOrchestrator({
     setScreen("VOICE_INPUT");
   };
   const handleSleep = () => performCurtainTransition("HOME", 3000);
+
+  const handleDisconnectHome = () => {
+    setShowDisconnectError(false);
+    endSession();
+    setActiveStoryRouteId(null);
+    setIsReplaySession(false);
+    setReplaySource(null);
+    setCurrentStoryTopic("");
+    setScreen("HOME");
+  };
 
   return (
     <>
@@ -138,6 +171,110 @@ export default function StoryFlowOrchestrator({
           <StoryCompletionScreen topic={storyTopic || currentStoryTopic} onAnotherStory={handleAnotherStory} onSleep={handleSleep} />
         </motion.div>
       )}
+
+      {/* Disconnect / Error Overlay */}
+      <AnimatePresence>
+        {displayError && (
+          <motion.div
+            key="disconnect-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 100, // Above everything
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0 28px",
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.88, y: 20, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.05 }}
+              style={{
+                background: "var(--wt-bg-surface)",
+                border: "1px solid rgba(255,248,240,0.1)",
+                borderRadius: "var(--wt-radius-lg)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+                padding: "36px 28px 28px",
+                maxWidth: 340,
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 16,
+                textAlign: "center",
+              }}
+            >
+              <motion.div
+                animate={{ y: [0, -6, 0] }}
+                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                style={{ fontSize: 52, lineHeight: 1, filter: "drop-shadow(0 0 16px rgba(255,209,102,0.4))" }}
+              >
+                🪄
+              </motion.div>
+
+              <h2
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 20,
+                  fontWeight: 600,
+                  color: "var(--wt-text-primary)",
+                  margin: 0,
+                  lineHeight: 1.3,
+                }}
+              >
+                Oops! The Magic Wand Slipped!
+              </h2>
+
+              <p
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 15,
+                  color: "var(--wt-text-muted)",
+                  margin: 0,
+                  lineHeight: 1.6,
+                }}
+              >
+                We lost our connection to the story realm. Let's go back home and try casting the spell again!
+              </p>
+
+              <div
+                style={{
+                  width: 48,
+                  height: 1.5,
+                  borderRadius: 2,
+                  background: "linear-gradient(90deg, transparent, rgba(255,209,102,0.4), transparent)",
+                }}
+              />
+
+              <button
+                onClick={handleDisconnectHome}
+                style={{
+                  fontFamily: "var(--wt-font-primary)",
+                  fontSize: 16,
+                  fontWeight: 700,
+                  color: "var(--wt-text-on-accent)",
+                  background: "var(--wt-accent-gold)",
+                  border: "none",
+                  borderRadius: "var(--wt-radius-lg)",
+                  padding: "14px 32px",
+                  cursor: "pointer",
+                  boxShadow: "var(--wt-glow-gold)",
+                  width: "100%",
+                  letterSpacing: "0.03em",
+                }}
+              >
+                Go to Home
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

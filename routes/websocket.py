@@ -128,3 +128,11 @@ async def websocket_session(ws: WebSocket):
             await ws.send_json({"type": "error", "message": "Internal server error"})
         except Exception:
             pass
+    finally:
+        # Guarantee the WebSocket is closed even if a session handler crashes
+        # without closing it. Starlette/uvicorn can otherwise hold the connection
+        # in an indeterminate state, preventing reconnects or leaking file descriptors.
+        try:
+            await ws.close()
+        except Exception:
+            pass  # Already closed — normal path after a clean session end

@@ -17,6 +17,7 @@ interface Props {
   onDismiss: () => void;
   choices?: Choice[];
   onSelectChoice?: (choice: Choice) => void;
+  promptText?: string;
   /** Live mic amplitude 0–1 from useAudioCapture (passed by LivingStorybookScreen) */
   micAmplitude?: number;
 }
@@ -70,6 +71,7 @@ export default function InterruptionOverlay({
   onDismiss,
   choices,
   onSelectChoice,
+  promptText,
   micAmplitude = 0,
 }: Props) {
   const { sessionMode } = useSession();
@@ -141,6 +143,26 @@ export default function InterruptionOverlay({
           >
             {hasChoices ? "What happens next?" : "What's on your mind?"}
           </p>
+
+          {promptText && (
+            <motion.p
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, ease: "easeOut" }}
+              style={{
+                fontFamily: "var(--wt-font-primary)",
+                fontSize: 14,
+                lineHeight: 1.55,
+                color: "var(--wt-text-secondary)",
+                margin: 0,
+                maxHeight: 96,
+                overflowY: "auto",
+                scrollbarWidth: "none",
+              }}
+            >
+              {promptText}
+            </motion.p>
+          )}
 
           {isAudio && (
             <motion.div
