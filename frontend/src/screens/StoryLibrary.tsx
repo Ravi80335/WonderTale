@@ -77,7 +77,13 @@ export default function StoryLibrary() {
     flushSync(() => setLibrarySlideDirection("right"));
     setScreen("HOME");
   };
-  const handleNewStory = () => setScreen("VOICE_INPUT");
+  const handleNewStory = () => {
+    setCurrentStoryTopic("");
+    setIsReplaySession(false);
+    setReplaySource(null);
+    setActiveStoryRouteId(null);
+    setScreen("VOICE_INPUT");
+  };
 
   return (
     <div

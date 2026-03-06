@@ -1,5 +1,5 @@
 // components/story/StoryControlsBar.tsx
-// z30: Bottom controls row — Discover (left), Story Complete (center), Magic Wand (right)
+// z30: Bottom controls row — Discover (left), Story Complete (center/right), Magic Wand (right)
 
 import { motion, AnimatePresence } from 'framer-motion';
 import StoryActionButton from './StoryActionButton';
@@ -10,7 +10,11 @@ interface Props {
   showEndButton: boolean;
   isReplayMode?: boolean;
   onStoryEnd: () => void;
+  discoverInvitation?: boolean;
   wandInvitation: boolean;
+  showDiscoverButton?: boolean;
+  showWandButton?: boolean;
+  endButtonPrimary?: boolean;
   /** Plus subscribers only — hide the wand button for Basic tier. Defaults to true. */
   canUseWand?: boolean;
 }
@@ -21,9 +25,17 @@ export default function StoryControlsBar({
   showEndButton,
   isReplayMode = false,
   onStoryEnd,
+  discoverInvitation = false,
   wandInvitation,
+  showDiscoverButton = false,
+  showWandButton = false,
+  endButtonPrimary = false,
   canUseWand = true,
 }: Props) {
+  const showEnd = isReplayMode || showEndButton;
+  const showWand = canUseWand && showWandButton;
+  const placeEndOnRight = showEnd && !showWand;
+
   return (
     <div
       style={{
@@ -40,26 +52,30 @@ export default function StoryControlsBar({
       }}
     >
       {/* Left: Discover */}
-      <StoryActionButton
-        icon={
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="var(--wt-text-primary)" style={{ transform: "scaleX(-1)" }}>
-            <path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z" />
-          </svg>
-        }
-        background="#862adc"
-        glowRgb="134,42,220"
-        sparkleColor="#BE8EEF"
-        onClick={onDiscover}
-        ariaLabel="Discover — fun fact about the story"
-        invitation={wandInvitation}
-        idleDuration={2.6}
-        activeDuration={1.2}
-        enterDelay={0}
-      />
+      {showDiscoverButton ? (
+        <StoryActionButton
+          icon={
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="var(--wt-text-primary)" style={{ transform: "scaleX(-1)" }}>
+              <path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z" />
+            </svg>
+          }
+          background="#862adc"
+          glowRgb="134,42,220"
+          sparkleColor="#BE8EEF"
+          onClick={onDiscover}
+          ariaLabel="Discover — fun fact about the story"
+          invitation={discoverInvitation}
+          idleDuration={2.6}
+          activeDuration={1.2}
+          enterDelay={0}
+        />
+      ) : (
+        <div style={{ width: 64, height: 64, pointerEvents: 'none' }} />
+      )}
 
       {/* Center: Story Complete (appears after story ends) */}
       <AnimatePresence>
-        {(isReplayMode || showEndButton) && (
+        {showEnd && !placeEndOnRight && (
           <motion.div
             key="end-btn"
             initial={{ opacity: 0, y: 16 }}
@@ -75,16 +91,16 @@ export default function StoryControlsBar({
               style={{
                 padding: '8px 22px',
                 borderRadius: 'var(--wt-radius-full)',
-                background: 'rgba(255,248,240,0.07)',
-                border: '1px solid rgba(255,248,240,0.18)',
-                backdropFilter: 'blur(8px)',
+                background: endButtonPrimary ? 'var(--wt-accent-gold)' : 'rgba(255,248,240,0.07)',
+                border: endButtonPrimary ? 'none' : '1px solid rgba(255,248,240,0.18)',
                 cursor: 'pointer',
                 fontFamily: 'var(--wt-font-primary)',
                 fontSize: 13,
-                fontWeight: 500,
-                color: 'rgba(255,248,240,0.7)',
+                fontWeight: endButtonPrimary ? 700 : 500,
+                color: endButtonPrimary ? 'var(--wt-text-on-accent)' : 'rgba(255,248,240,0.7)',
                 whiteSpace: 'nowrap',
                 letterSpacing: '0.04em',
+                boxShadow: endButtonPrimary ? '0 0 18px rgba(255,209,102,0.35)' : 'none',
               }}
             >
               Story Complete ✦
@@ -93,8 +109,8 @@ export default function StoryControlsBar({
         )}
       </AnimatePresence>
 
-      {/* Right: Magic Wand (Plus subscribers only) */}
-      {canUseWand ? (
+      {/* Right: Magic Wand (or Story Complete when wand is gone) */}
+      {showWand ? (
         <StoryActionButton
           icon={
             <svg width="34" height="34" viewBox="0 0 24 24" fill="#1A1A2E">
@@ -106,9 +122,42 @@ export default function StoryControlsBar({
           sparkleColor="#FFD166"
           onClick={onWand}
           ariaLabel="Magic wand — interact with story"
-          invitation={false}
+          invitation={wandInvitation}
           idleDuration={3}
         />
+      ) : placeEndOnRight ? (
+        <AnimatePresence>
+          <motion.div
+            key="end-btn-right"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 24 }}
+            style={{ pointerEvents: 'auto' }}
+          >
+            <motion.button
+              onClick={onStoryEnd}
+              whileHover={{ opacity: 0.92 }}
+              whileTap={{ scale: 0.95, opacity: 1 }}
+              style={{
+                padding: '8px 22px',
+                borderRadius: 'var(--wt-radius-full)',
+                background: endButtonPrimary ? 'var(--wt-accent-gold)' : 'rgba(255,248,240,0.07)',
+                border: endButtonPrimary ? 'none' : '1px solid rgba(255,248,240,0.18)',
+                cursor: 'pointer',
+                fontFamily: 'var(--wt-font-primary)',
+                fontSize: 13,
+                fontWeight: endButtonPrimary ? 700 : 500,
+                color: endButtonPrimary ? 'var(--wt-text-on-accent)' : 'rgba(255,248,240,0.7)',
+                whiteSpace: 'nowrap',
+                letterSpacing: '0.04em',
+                boxShadow: endButtonPrimary ? '0 0 18px rgba(255,209,102,0.35)' : 'none',
+              }}
+            >
+              Story Complete ✦
+            </motion.button>
+          </motion.div>
+        </AnimatePresence>
       ) : (
         // Invisible spacer keeps Discover button left-aligned when wand is hidden
         <div style={{ width: 64, height: 64, pointerEvents: 'none' }} />

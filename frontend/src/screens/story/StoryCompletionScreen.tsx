@@ -68,6 +68,41 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
 
   // recentStories from context — refreshed after addStory
   const stories = useMemo(() => recentStories, [recentStories]);
+  const completionMessage = useMemo(() => {
+    const name = profile.name || "friend";
+    const hour = new Date().getHours();
+    const seed = ((topic || "").length + name.length) % 3;
+
+    if (hour >= 5 && hour < 12) {
+      const options = [
+        `What a beautiful morning adventure, ${name}!`,
+        `You built a wonderful story to start the day, ${name}!`,
+        `Your story spark is shining bright this morning, ${name}!`,
+      ];
+      return options[seed];
+    }
+
+    if (hour >= 12 && hour < 17) {
+      const options = [`That was an amazing adventure, ${name}!`, `You just created something magical, ${name}!`, `What a fantastic story journey, ${name}!`];
+      return options[seed];
+    }
+
+    if (hour >= 17 && hour < 21) {
+      const options = [
+        `What a cozy evening story, ${name}!`,
+        `You ended the day with a beautiful adventure, ${name}!`,
+        `That was a magical evening tale, ${name}!`,
+      ];
+      return options[seed];
+    }
+
+    const options = [
+      `What a dreamy story before rest, ${name}!`,
+      `You created a gentle late-night adventure, ${name}!`,
+      `That was a lovely story to wind down, ${name}!`,
+    ];
+    return options[seed];
+  }, [profile.name, topic]);
   const estimatedMinutes = useMemo(() => {
     const words = storySegments.join(" ").split(/\s+/).filter(Boolean).length;
     if (words <= 0) return 1;
@@ -161,7 +196,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
               lineHeight: 1.35,
             }}
           >
-            We made something beautiful tonight! ✨
+            {completionMessage} ✨
           </motion.p>
         )}
       </AnimatePresence>
@@ -273,10 +308,10 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                     </span>
                   ))}
                 </div>
-                <div style={{ display: "flex", gap: 12 }}>
+                {/* <div style={{ display: "flex", gap: 12 }}>
                   <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>📚 {resolvedFactsCount} facts</span>
                   <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>⏱️ {estimatedMinutes} min</span>
-                </div>
+                </div> */}
               </div>
             </motion.div>
           )}

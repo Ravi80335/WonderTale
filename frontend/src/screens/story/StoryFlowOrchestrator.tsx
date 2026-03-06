@@ -66,7 +66,23 @@ export default function StoryFlowOrchestrator({
     setReplaySource(null);
   };
 
-  const handleAnotherStory = () => setScreen("VOICE_INPUT");
+  const handleVoiceInputBack = () => {
+    endSession();
+    setActiveStoryRouteId(null);
+    setIsReplaySession(false);
+    setReplaySource(null);
+    setCurrentStoryTopic("");
+    setScreen("HOME");
+  };
+
+  const handleAnotherStory = () => {
+    endSession();
+    setActiveStoryRouteId(null);
+    setIsReplaySession(false);
+    setReplaySource(null);
+    setCurrentStoryTopic("");
+    setScreen("VOICE_INPUT");
+  };
   const handleSleep = () => performCurtainTransition("HOME", 3000);
 
   return (
@@ -80,7 +96,7 @@ export default function StoryFlowOrchestrator({
           transition={{ duration: 0.3 }}
           style={{ position: "fixed", inset: 0 }}
         >
-          <VoiceInputScreen onLaunch={handleStoryLaunch} onBack={() => setScreen("HOME")} />
+          <VoiceInputScreen onLaunch={handleStoryLaunch} onBack={handleVoiceInputBack} />
         </motion.div>
       )}
 

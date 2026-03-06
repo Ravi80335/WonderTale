@@ -163,6 +163,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   // Only show image loading if we aren't already initialized with an illustration and we aren't replaying
   const [_imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
+  const [discoverInvitation, setDiscoverInvitation] = useState(false);
   const [wandInvitation, setWandInvitation] = useState(false);
   // Accumulates WonderTale's conversational turns for the Discover panel
   const [transcriptions, setTranscriptions] = useState<string[]>([]);
@@ -530,17 +531,6 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => clearTimeout(t);
   }, [storyDone]);
 
-  // ── Wand invitation every 30s ────────────────────────────────────────────────
-
-  useEffect(() => {
-    if (isPaused || showInterruption || showChoice) return;
-    const t = setInterval(() => {
-      setWandInvitation(true);
-      setTimeout(() => setWandInvitation(false), 5000);
-    }, 30000);
-    return () => clearInterval(t);
-  }, [isPaused, showInterruption, showChoice]);
-
   // ── Handlers ─────────────────────────────────────────────────────────────────
 
   const handleWand = () => {
@@ -724,6 +714,61 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     { label: "Something surprising", description: "Take the story somewhere unexpected" },
     { label: "A quiet moment", description: "Slow down and explore the world" },
   ];
+  const hasQuizQuestions = (quizQuestions?.length ?? 0) > 0;
+  const showDiscoverButton = hasQuizQuestions;
+  // Mirror Story Complete timing: show wand only after all chapter segments finish.
+  const showWandButton = !overlayActive && showEndButton;
+  const canShowWand = canUseWand && !allChaptersDone && showWandButton;
+
+  // Invitation pulse should happen for a few seconds when a chapter finishes.
+  // Keep it independent from basic Wand visibility.
+  const prevInvitationGateRef = useRef(false);
+  useEffect(() => {
+    const invitationGate = canShowWand && storyDone;
+    if (!invitationGate) {
+      prevInvitationGateRef.current = false;
+      setWandInvitation(false);
+      return;
+    }
+    const justAppeared = !prevInvitationGateRef.current;
+    prevInvitationGateRef.current = true;
+    if (!justAppeared) return;
+    setWandInvitation(true);
+    const t = setTimeout(() => setWandInvitation(false), 2800);
+    return () => clearTimeout(t);
+  }, [canShowWand, storyDone]);
+
+  // Discover gets occasional random invitation pulses (separate from Wand).
+  useEffect(() => {
+    if (!showDiscoverButton || showDiscover || overlayActive) {
+      setDiscoverInvitation(false);
+      return;
+    }
+    let inviteHideTimer: ReturnType<typeof setTimeout> | null = null;
+    let inviteShowTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      const delayMs = 18000 + Math.floor(Math.random() * 18000); // 18s..36s
+      inviteShowTimer = setTimeout(() => {
+        if (cancelled) return;
+        setDiscoverInvitation(true);
+        inviteHideTimer = setTimeout(() => {
+          if (cancelled) return;
+          setDiscoverInvitation(false);
+          scheduleNext();
+        }, 4200);
+      }, delayMs);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (inviteShowTimer) clearTimeout(inviteShowTimer);
+      if (inviteHideTimer) clearTimeout(inviteHideTimer);
+      setDiscoverInvitation(false);
+    };
+  }, [showDiscoverButton, showDiscover, overlayActive]);
 
   return (
     <div
@@ -832,7 +877,11 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         showEndButton={showEndButton}
         isReplayMode={isReplay}
         onStoryEnd={() => onStoryEnd(startedAsReplayRef.current)}
+        discoverInvitation={discoverInvitation}
         wandInvitation={wandInvitation}
+        showDiscoverButton={showDiscoverButton}
+        showWandButton={showWandButton}
+        endButtonPrimary={allChaptersDone}
         canUseWand={canUseWand && !allChaptersDone}
       />
 
