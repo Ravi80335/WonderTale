@@ -25,8 +25,9 @@ import { useSession } from "../../context/SessionContext";
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
 import { useDiscoverCompanion } from "../../hooks/useDiscoverCompanion";
-import type { AmbientScene, WsServerMessage } from "../../types";
+import type { AmbientScene, WsServerMessage, QuizProgressEntry } from "../../types";
 import type { SubscriptionInfo } from "../../types/subscription";
+import { getQuizProgress, saveQuizAnswer } from "../../lib/quizApi";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
@@ -61,6 +62,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     isReplaySession,
     setIsReplaySession,
     activeStoryRouteId,
+    setActiveStoryRouteId,
     currentStoryTopic,
     storyIllustrations,
     storyChapters,
@@ -96,6 +98,8 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   const [showInterruption, setShowInterruption] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
   const [discoverQuestionIdx, setDiscoverQuestionIdx] = useState(0);
+  // Quiz progress — lives here (not in DiscoverPanel) so it survives panel open/close
+  const [quizProgress, setQuizProgress] = useState<Record<number, QuizProgressEntry>>({});
   const {
     setShowCompanionHint,
     discoverIdleStage,
@@ -114,6 +118,26 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     companionInnocence,
     setCompanionInnocence,
   } = useDiscoverCompanion({ showDiscover, quizQuestions, discoverQuestionIdx });
+
+  // ── Quiz progress — persists across panel open/close for this session ────────
+  useEffect(() => {
+    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
+    getQuizProgress(activeStoryRouteId).then((entries) => {
+      const map: Record<number, QuizProgressEntry> = {};
+      for (const e of entries) map[e.question_idx] = e;
+      setQuizProgress(map);
+    });
+  }, [activeStoryRouteId]);
+
+  const handleQuizAnswer = useCallback((questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => {
+    setQuizProgress((prev) => ({
+      ...prev,
+      [questionIdx]: { question_idx: questionIdx, selected_idx: selectedIdx, is_correct: isCorrect, revealed, answered_at: null },
+    }));
+    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
+    saveQuizAnswer(activeStoryRouteId, questionIdx, selectedIdx, isCorrect, revealed);
+  }, [activeStoryRouteId]);
+
   // ── Chapter tracking — slides accumulate across continuations ─────────────
   // Each chapter records where it starts in the flat `slides` array plus its
   // illustration URL so swiping on the image can jump to the right chapter.
@@ -454,6 +478,11 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
         case "subscription_expired":
           // Story session is still alive; UI can surface an upgrade prompt
           console.warn("[WonderTale] Subscription expired during session");
+          break;
+
+        case "story_id":
+          // Backend sends the canonical story UUID for a live session
+          setActiveStoryRouteId(msg.story_id);
           break;
 
         case "limit_reached":
@@ -981,6 +1010,8 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
             quizQuestions={quizQuestions}
             transcriptions={transcriptions}
             revealAnswerSignal={revealAnswerSignal}
+            quizProgress={quizProgress}
+            onQuizAnswer={handleQuizAnswer}
             onUserActivity={markDiscoverActivity}
             onActiveQuestionAnsweredChange={setIsDiscoverQuestionAnswered}
             onQuestionChange={(idx) => {

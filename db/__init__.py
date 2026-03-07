@@ -48,10 +48,19 @@ async def init() -> None:
     logger.info("Initialising DB engine")
     _engine = create_async_engine(
         DATABASE_URL,
-        pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
+        # ── Connection pool tuned for a small server (1 vCPU, ~628 MB RAM) ──
+        # Target: ≤ 10 app connections, leaving headroom for superuser reserve,
+        # migrations, and admin queries on a 20-connection PostgreSQL instance.
+        pool_size=4,          # persistent connections kept alive
+        max_overflow=6,       # burst headroom → 10 total max
+        pool_timeout=10,      # fail fast rather than queue for 30 s
+        pool_recycle=300,     # recycle connections every 5 min (avoids stale)
+        pool_pre_ping=True,   # validate connection before use
         echo=False,
+        connect_args={
+            # asyncpg: abort queries that hang longer than 30 s
+            "command_timeout": 30,
+        },
     )
     _SessionFactory = async_sessionmaker(
         _engine, expire_on_commit=False, class_=AsyncSession

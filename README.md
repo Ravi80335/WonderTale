@@ -37,7 +37,7 @@ The session handler runs **three concurrent coroutines** per WebSocket connectio
 | ----------------- | ------------------------------------------------------------------- | ----------------------------------------- |
 | **Voice**         | Gemini Live API (`gemini-2.5-flash-native-audio-preview`)           | Bidirectional audio with affective dialog |
 | **Orchestration** | Google ADK                                                          | Multi-agent pipeline coordination         |
-| **Images**        | Gemini Image Generation (`gemini-2.0-flash-preview-image-generation`) | Per-scene illustrations                 |
+| **Images**        | Gemini Image Generation (`gemini-2.5-flash-image`) | Per-scene illustrations                 |
 | **Delivery**      | Google Cloud Run                                                    | Serverless WebSocket hosting              |
 | **Persistence**   | PostgreSQL (asyncpg + SQLAlchemy)                                   | Story library, profiles, subscriptions   |
 | **Storage**       | Cloudflare R2 (S3-compatible)                                       | Illustration image hosting               |
@@ -112,7 +112,7 @@ npm run dev
 | -------- | ------- | ----------- |
 | `GOOGLE_API_KEY` | — | Gemini API key (**required**) |
 | `AUDIO_MODE` | `false` | `true` = native Gemini Live audio; `false` = text debug mode |
-| `IMAGE_MODEL` | `gemini-2.0-flash-preview-image-generation` | Image generation model |
+| `IMAGE_MODEL` | `gemini-2.5-flash-image` | Image generation model |
 | `MOCK_IMAGES` | `false` | `true` = colourful placeholder PNGs, no API call |
 | `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `DATABASE_URL` | — | PostgreSQL asyncpg URL — if unset, app uses localStorage only |
@@ -326,7 +326,7 @@ WonderTale/
 | Agent framework | Google ADK |
 | AI — Voice | `gemini-2.5-flash-native-audio-preview-12-2025` |
 | AI — Text / Story | `gemini-2.5-flash` |
-| AI — Images | `gemini-2.0-flash-preview-image-generation` |
+| AI — Images | `gemini-2.5-flash-image` |
 | Database | PostgreSQL (asyncpg + SQLAlchemy async) |
 | Migrations | Alembic |
 | Image storage | Cloudflare R2 (boto3 S3-compatible) |

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
@@ -24,6 +24,7 @@ export function useRouteScreenSync(screen: AppScreen) {
   const { userId } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const previousPathnameRef = useRef<string | null>(null);
 
   // Sync from URL only when the path changes (refresh/deep-link/back/forward).
   // Do not react to local screen-state changes, or we can bounce routes:
@@ -49,6 +50,14 @@ export function useRouteScreenSync(screen: AppScreen) {
     const storyMatch = matchPath("/story/:storyId", location.pathname);
     const routeStoryId = storyMatch?.params.storyId ? decodeURIComponent(storyMatch.params.storyId) : null;
     if (!routeStoryId || routeStoryId === "live" || !userId) return;
+
+    const previousPathname = previousPathnameRef.current;
+    const previousStoryMatch = previousPathname ? matchPath("/story/:storyId", previousPathname) : null;
+    const previousStoryId = previousStoryMatch?.params.storyId ? decodeURIComponent(previousStoryMatch.params.storyId) : null;
+
+    // During live generation, backend emits a canonical story id and route changes
+    // from /story/live -> /story/:id. Do not hydrate replay data for that transition.
+    if (previousStoryId === "live") return;
 
     let cancelled = false;
     const hydrateFromRoute = async () => {
@@ -88,6 +97,10 @@ export function useRouteScreenSync(screen: AppScreen) {
     setStoryIllustrations,
     setStoryChapters,
   ]);
+
+  useEffect(() => {
+    previousPathnameRef.current = location.pathname;
+  }, [location.pathname]);
 
   useEffect(() => {
     if (screen === "LIBRARY") {

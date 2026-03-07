@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { QuizQuestion } from '../../types';
+import type { QuizQuestion, QuizProgressEntry } from '../../types';
 
 interface Props {
   onDismiss: () => void;
@@ -15,6 +15,8 @@ interface Props {
   onUserActivity?: () => void;
   revealAnswerSignal?: number;
   onActiveQuestionAnsweredChange?: (answered: boolean) => void;
+  quizProgress?: Record<number, QuizProgressEntry>;
+  onQuizAnswer?: (questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => void;
 }
 
 // ── Quiz sub-component ─────────────────────────────────────────────────────────
@@ -26,22 +28,46 @@ interface QuizCardProps {
   onUserActivity?: () => void;
   revealAnswerSignal?: number;
   onAnsweredChange?: (answered: boolean) => void;
+  initialSelected?: number | null;
+  initialAnsweredByReveal?: boolean;
+  onSelect?: (questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => void;
 }
 
-function QuizCard({ question, index, total, onUserActivity, revealAnswerSignal = 0, onAnsweredChange }: QuizCardProps) {
-  const [selected, setSelected] = useState<number | null>(null);
-  const [answeredByReveal, setAnsweredByReveal] = useState(false);
+function QuizCard({
+  question,
+  index,
+  total,
+  onUserActivity,
+  revealAnswerSignal = 0,
+  onAnsweredChange,
+  initialSelected = null,
+  initialAnsweredByReveal = false,
+  onSelect,
+}: QuizCardProps) {
+  const [selected, setSelected] = useState<number | null>(initialSelected);
+  const [answeredByReveal, setAnsweredByReveal] = useState(initialAnsweredByReveal);
   const answered = selected !== null;
   const correct = selected === question.answer_idx;
   const lastRevealSignalRef = useRef(revealAnswerSignal);
+
+  // Restore saved progress when it arrives async (DB fetch completes after mount)
+  useEffect(() => {
+    if (initialSelected !== null && selected === null) {
+      setSelected(initialSelected);
+      setAnsweredByReveal(initialAnsweredByReveal ?? false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSelected]);
 
   useEffect(() => {
     if (revealAnswerSignal === lastRevealSignalRef.current) return;
     lastRevealSignalRef.current = revealAnswerSignal;
     if (selected !== null) return;
-    setSelected(question.answer_idx);
+    const revealedIdx = question.answer_idx;
+    setSelected(revealedIdx);
     setAnsweredByReveal(true);
-  }, [question.answer_idx, revealAnswerSignal, selected]);
+    onSelect?.(index, revealedIdx, true, true);
+  }, [question.answer_idx, revealAnswerSignal, selected, index, onSelect]);
 
   useEffect(() => {
     onAnsweredChange?.(answered);
@@ -126,6 +152,7 @@ function QuizCard({ question, index, total, onUserActivity, revealAnswerSignal =
                 onUserActivity?.();
                 setAnsweredByReveal(false);
                 setSelected(i);
+                onSelect?.(index, i, i === question.answer_idx, false);
               }}
               disabled={answered}
               style={{
@@ -219,7 +246,16 @@ function QuizCard({ question, index, total, onUserActivity, revealAnswerSignal =
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-export default function DiscoverPanel({ onDismiss, quizQuestions, onQuestionChange, onUserActivity, revealAnswerSignal = 0, onActiveQuestionAnsweredChange }: Props) {
+export default function DiscoverPanel({
+  onDismiss,
+  quizQuestions,
+  onQuestionChange,
+  onUserActivity,
+  revealAnswerSignal = 0,
+  onActiveQuestionAnsweredChange,
+  quizProgress = {},
+  onQuizAnswer,
+}: Props) {
   const [activeQuestionIdx, setActiveQuestionIdx] = useState(0);
   const hasQuiz = !!quizQuestions && quizQuestions.length > 0;
 
@@ -239,6 +275,7 @@ export default function DiscoverPanel({ onDismiss, quizQuestions, onQuestionChan
   };
 
   const currentQuestion = hasQuiz ? quizQuestions![activeQuestionIdx] : null;
+  const currentProgress = quizProgress[activeQuestionIdx] ?? null;
 
   return (
     <motion.div
@@ -318,6 +355,9 @@ export default function DiscoverPanel({ onDismiss, quizQuestions, onQuestionChan
                   onUserActivity={onUserActivity}
                   revealAnswerSignal={revealAnswerSignal}
                   onAnsweredChange={onActiveQuestionAnsweredChange}
+                  initialSelected={currentProgress?.selected_idx ?? null}
+                  initialAnsweredByReveal={currentProgress?.revealed ?? false}
+                  onSelect={onQuizAnswer}
                 />
               </motion.div>
             </AnimatePresence>

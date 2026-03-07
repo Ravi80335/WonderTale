@@ -180,6 +180,18 @@ export interface WsLimitReachedMessage {
   limit_type: "stories" | "illustrations";
   message: string;
 }
+export interface WsStoryIdMessage {
+  type: "story_id";
+  story_id: string;
+}
+
+export interface QuizProgressEntry {
+  question_idx: number;
+  selected_idx: number;
+  is_correct: boolean;
+  revealed: boolean;
+  answered_at: string | null;
+}
 
 export type WsServerMessage =
   | WsThinkingMessage
@@ -197,7 +209,8 @@ export type WsServerMessage =
   | WsQuizDataMessage
   | WsSubscriptionInfoMessage
   | WsSubscriptionExpiredMessage
-  | WsLimitReachedMessage;
+  | WsLimitReachedMessage
+  | WsStoryIdMessage;
 
 // Outgoing client messages
 export interface WsTextMessage {

@@ -317,6 +317,13 @@ async def generate_story(
     if media_session_id and response_text:
         logger.info("[Story] Queuing 1 illustration for this chapter (%d segments total) + accessibility text", total)
 
+        # Notify frontend of the canonical story_id so quiz-progress API calls work
+        if story_uuid and not is_continuation:
+            asyncio.create_task(push(media_session_id, {
+                "type": "story_id",
+                "story_id": str(story_uuid),
+            }))
+
         # Push accessibility text segments immediately (no API cost)
         asyncio.create_task(
             _push_accessibility_segments(media_session_id, segments)

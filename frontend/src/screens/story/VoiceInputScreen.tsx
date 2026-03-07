@@ -338,6 +338,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                 color: "var(--wt-text-primary)",
                 textAlign: "center",
                 maxHeight: "35vh",
+                paddingTop: "16px",
                 overflowY: "auto",
                 scrollbarWidth: "none",
               }}
@@ -347,6 +348,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                   <StreamingWord text={word} emotion={emotion} index={i} instant={false} />{" "}
                 </span>
               ))}
+              <div style={{ height: 70 }} />
             </motion.div>
           </div>
 

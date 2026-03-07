@@ -34,6 +34,7 @@ from routes.profiles import router as profiles_router
 from routes.stories import router as stories_router
 from routes.subscriptions import router as subscriptions_router
 from routes.suggestions import router as suggestions_router
+from routes.quiz import router as quiz_router
 import db
 from suggestions import load_cache, start_scheduler, stop_scheduler
 
@@ -67,6 +68,7 @@ app.include_router(profiles_router)
 app.include_router(stories_router)
 app.include_router(subscriptions_router)
 app.include_router(suggestions_router)
+app.include_router(quiz_router)
 
 if __name__ == "__main__":
     import uvicorn

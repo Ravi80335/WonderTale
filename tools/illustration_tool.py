@@ -7,7 +7,7 @@ results are pushed directly to the client via the per-session media queue
 rather than returned to the Orchestrator.
 
 Image generation model is configured via IMAGE_MODEL env var.
-Default: gemini-2.0-flash-preview-image-generation
+Default: gemini-2.5-flash-image
 
 Set MOCK_IMAGES=true to skip the Gemini API and return a colourful placeholder
 PNG generated entirely in Python (no extra dependencies). Useful for local dev
@@ -25,7 +25,7 @@ from storage import r2
 from sessions.context import current_user_id, current_story_id
 from sessions.media_queue import push
 
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gemini-2.0-flash-preview-image-generation")
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gemini-2.5-flash-image")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 MOCK_IMAGES = os.getenv("MOCK_IMAGES", "false").lower() in ("1", "true", "yes")
 
