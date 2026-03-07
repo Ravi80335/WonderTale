@@ -116,7 +116,7 @@ async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, conten
 
         # ── Turn complete ─────────────────────────────────────────────
         if event.is_final_response():
-            pass  # await ws.send_json({"type": "turn_complete"})  # disabled — frontend UX test
+            await ws.send_json({"type": "turn_complete"})
 
 
 async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
@@ -185,28 +185,35 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
                 # we don't waste API budget on research + story generation when
                 # the user is already at their daily cap.
                 _limit_hit = False
+                is_resume = bool(msg.get("is_resume"))
                 try:
-                    async with get_db() as sub_db:
-                        sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
-                        if sub is not None:
-                            tier = SubscriptionTier(sub.tier)
-                            max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
-                            # Reset check: if it's a new UTC day the counter would
-                            # be reset by check_and_consume_story — treat as available.
-                            now = datetime.now(timezone.utc)
-                            reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
-                            already_reset = now.date() > reset_at.date()
-                            if not already_reset and sub.stories_used_today >= max_stories:
-                                logger.info(
-                                    "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
-                                    user_id[:8], sub.stories_used_today, max_stories,
-                                )
-                                await ws.send_json({
-                                    "type": "limit_reached",
-                                    "limit_type": "stories",
-                                    "message": "You've reached your daily story limit. Come back tomorrow!",
-                                })
-                                _limit_hit = True
+                    if not is_resume:
+                        async with get_db() as sub_db:
+                            sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
+                            if sub is not None:
+                                tier = SubscriptionTier(sub.tier)
+                                max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
+                                # Reset check: if it's a new UTC day the counter would
+                                # be reset by check_and_consume_story — treat as available.
+                                now = datetime.now(timezone.utc)
+                                reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
+                                already_reset = now.date() > reset_at.date()
+                                if not already_reset and sub.stories_used_today >= max_stories:
+                                    logger.info(
+                                        "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
+                                        user_id[:8], sub.stories_used_today, max_stories,
+                                    )
+                                    await ws.send_json({
+                                        "type": "limit_reached",
+                                        "limit_type": "stories",
+                                        "message": "You've reached your daily story limit. Come back tomorrow!",
+                                    })
+                                    _limit_hit = True
+                    else:
+                        logger.info(
+                            "Skipping daily story pre-check for resumed text continuation [user=%s]",
+                            user_id[:8],
+                        )
                 except Exception as e:
                     logger.warning("Early limit pre-check failed (non-fatal): %s", e)
 

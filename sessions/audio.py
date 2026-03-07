@@ -32,7 +32,6 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import WebSocket, WebSocketDisconnect
-from google.adk.agents import RunConfig
 from google.adk.agents.live_request_queue import LiveRequestQueue
 from google.genai import types
 
@@ -55,6 +54,94 @@ _UPSTREAM_RECV_SILENCE_TIMEOUT = 120  # seconds
 logger = logging.getLogger(__name__)
 
 
+def _normalize_utterance(text: str) -> str:
+    """Collapse whitespace and lowercase user speech for lightweight heuristics."""
+    return " ".join(text.strip().lower().split())
+
+
+def _is_story_request_text(text: str) -> bool:
+    """Detect explicit text prompts that already kick off story generation."""
+    normalized = _normalize_utterance(text)
+    return normalized.startswith("tell me a story about ") or normalized.startswith("story_choice:")
+
+
+def _should_inject_story_choice(text: str) -> bool:
+    """Heuristic for chapter-boundary speech: continue story vs ask a question.
+
+    The native audio model benefits from explicit STORY_CHOICE text injection, but
+    forcing every post-chapter utterance into that path breaks genuine
+    comprehension questions ("what does that mean?", "can you say that again?").
+    """
+    normalized = _normalize_utterance(text)
+    if not normalized:
+        return False
+
+    explicit_choice_prefixes = (
+        "story_choice:",
+        "what about ",
+        "how about ",
+        "continue",
+        "keep going",
+        "go on",
+        "go to ",
+        "go with ",
+        "go ",
+        "let's ",
+        "lets ",
+        "next",
+        "then ",
+        "find ",
+        "explore ",
+        "choose ",
+        "pick ",
+        "try ",
+        "maybe ",
+        "i want ",
+        "make it ",
+        "have them ",
+        "can it ",
+        "could it ",
+        "let it ",
+    )
+    if normalized in {"continue", "next", "more", "again", "keep going", "go on"}:
+        return True
+    if normalized.startswith(explicit_choice_prefixes):
+        return True
+
+    question_prefixes = (
+        "what does ",
+        "what is ",
+        "what happened",
+        "why ",
+        "how ",
+        "who ",
+        "where ",
+        "when ",
+        "can you ",
+        "could you ",
+        "would you ",
+        "will you ",
+        "did ",
+        "do ",
+        "does ",
+        "is ",
+        "are ",
+        "am ",
+        "explain ",
+        "repeat ",
+        "say that again",
+        "say that part again",
+        "tell me again",
+        "i don't understand",
+        "i dont understand",
+    )
+    if normalized.startswith(question_prefixes):
+        return False
+    if text.strip().endswith("?"):
+        return False
+    return True
+
+
 async def audio_mode_session(
     ws: WebSocket,
     user_id: str,
@@ -71,19 +158,15 @@ async def audio_mode_session(
 
     run_config = RUN_CONFIG
     if resume_token:
-        # Rebuild RunConfig with the resume handle, copying all fields from RUN_CONFIG
-        # so transcription and affective-dialog settings are preserved on resume.
-        run_config = RunConfig(
-            response_modalities=RUN_CONFIG.response_modalities,
-            speech_config=RUN_CONFIG.speech_config,
-            streaming_mode=RUN_CONFIG.streaming_mode,
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            enable_affective_dialog=True,
-            context_window_compression=RUN_CONFIG.context_window_compression,
-            session_resumption=types.SessionResumptionConfig(
-                handle=resume_token,
-            ),
+        # Clone the baseline RunConfig so resumed sessions keep every live-mode
+        # setting (including any future additions) instead of relying on a
+        # partially reconstructed config.
+        run_config = RUN_CONFIG.model_copy(
+            update={
+                "session_resumption": types.SessionResumptionConfig(
+                    handle=resume_token,
+                ),
+            }
         )
         logger.info("Resuming audio session [token=%s...]", resume_token[:20])
 
@@ -103,6 +186,11 @@ async def audio_mode_session(
     choice_state = {
         "chapter_done_pending_final": False,  # generate_story returned; awaiting is_final_response
         "injection_enabled": False,           # is_final_response fired; ready to inject next speech
+    }
+    input_state = {
+        "explicit_story_prompt_sent": False,
+        "story_context_ready": False,
+        "suppress_realtime_audio": False,
     }
 
     async def upstream_loop():
@@ -131,6 +219,12 @@ async def audio_mode_session(
                     break
 
                 if "bytes" in data:
+                    if input_state["suppress_realtime_audio"]:
+                        logger.debug(
+                            "Dropping realtime audio while explicit text turn is in flight [user=%s]",
+                            user_id[:8],
+                        )
+                        continue
                     audio_blob = types.Blob(
                         mime_type="audio/pcm;rate=16000",
                         data=data["bytes"],
@@ -142,9 +236,19 @@ async def audio_mode_session(
                     msg_type = msg.get("type")
 
                     if msg_type == "text":
+                        text_body = (msg.get("text") or "").strip()
+                        if not text_body:
+                            continue
+                        if _is_story_request_text(text_body):
+                            input_state["explicit_story_prompt_sent"] = True
+                            input_state["suppress_realtime_audio"] = True
+                            if text_body.upper().startswith("STORY_CHOICE:"):
+                                input_state["story_context_ready"] = True
+                                choice_state["chapter_done_pending_final"] = False
+                                choice_state["injection_enabled"] = False
                         content = types.Content(
                             role="user",
-                            parts=[types.Part(text=msg["text"])],
+                            parts=[types.Part(text=text_body)],
                         )
                         live_queue.send_content(content)
 
@@ -154,26 +258,33 @@ async def audio_mode_session(
                         # child, so the client is notified immediately rather than
                         # after research + story generation API calls are spent.
                         _limit_hit = False
+                        is_resume = bool(msg.get("is_resume"))
                         try:
-                            async with get_db() as sub_db:
-                                sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
-                                if sub is not None:
-                                    tier = SubscriptionTier(sub.tier)
-                                    max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
-                                    now = datetime.now(timezone.utc)
-                                    reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
-                                    already_reset = now.date() > reset_at.date()
-                                    if not already_reset and sub.stories_used_today >= max_stories:
-                                        logger.info(
-                                            "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
-                                            user_id[:8], sub.stories_used_today, max_stories,
-                                        )
-                                        await ws.send_json({
-                                            "type": "limit_reached",
-                                            "limit_type": "stories",
-                                            "message": "You've reached your daily story limit. Come back tomorrow!",
-                                        })
-                                        _limit_hit = True
+                            if not is_resume:
+                                async with get_db() as sub_db:
+                                    sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
+                                    if sub is not None:
+                                        tier = SubscriptionTier(sub.tier)
+                                        max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
+                                        now = datetime.now(timezone.utc)
+                                        reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
+                                        already_reset = now.date() > reset_at.date()
+                                        if not already_reset and sub.stories_used_today >= max_stories:
+                                            logger.info(
+                                                "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
+                                                user_id[:8], sub.stories_used_today, max_stories,
+                                            )
+                                            await ws.send_json({
+                                                "type": "limit_reached",
+                                                "limit_type": "stories",
+                                                "message": "You've reached your daily story limit. Come back tomorrow!",
+                                            })
+                                            _limit_hit = True
+                            else:
+                                logger.info(
+                                    "Skipping daily story pre-check for resumed audio continuation [user=%s]",
+                                    user_id[:8],
+                                )
                         except Exception as e:
                             logger.warning("Early limit pre-check failed (non-fatal): %s", e)
 
@@ -184,6 +295,14 @@ async def audio_mode_session(
                             logger.info("Ending audio session due to story limit [user=%s]", user_id[:8])
                             live_queue.close()
                             break
+
+                        pending_topic = (msg.get("pending_topic") or "").strip()
+                        if pending_topic:
+                            # Audio mode can be kicked off by an already-chosen suggestion
+                            # or text seed. Mark it so the first user transcription is not
+                            # re-injected as a duplicate opening topic turn.
+                            input_state["explicit_story_prompt_sent"] = True
+                            input_state["suppress_realtime_audio"] = True
 
                         apply_profile(session, msg, live_queue)
 
@@ -196,6 +315,7 @@ async def audio_mode_session(
                             chapters_done = int(msg.get("chapters_done", 1))
                             story_id_str  = msg.get("story_id")
                             total_segs    = int(msg.get("total_segments", 0))
+                            input_state["story_context_ready"] = True
                             tracker = current_chapter_tracker.get()
                             if tracker is not None:
                                 tracker["count"]          = chapters_done
@@ -223,7 +343,9 @@ async def audio_mode_session(
                                 try:
                                     async with get_db() as res_db:
                                         if res_db is not None:
-                                            story = await crud.get_story(res_db, uuid.UUID(story_id_str))
+                                            story = await crud.get_story_details(
+                                                res_db, uuid.UUID(story_id_str)
+                                            )
                                             if story and story.research and story.research.facts:
                                                 facts_lines = "\n".join(
                                                     f"- {f}" for f in story.research.facts
@@ -298,6 +420,7 @@ async def audio_mode_session(
                             and part.inline_data.mime_type
                             and "audio" in part.inline_data.mime_type
                         ):
+                            input_state["suppress_realtime_audio"] = False
                             await ws.send_bytes(part.inline_data.data)
 
                 # ── Input transcription (user speech → text) ─────────────────
@@ -306,39 +429,64 @@ async def audio_mode_session(
                 if event.input_transcription:
                     if event.input_transcription.finished and event.input_transcription.text:
                         text = event.input_transcription.text.strip()
-                        logger.debug("User said: %s", text)
-                        await ws.send_json({
-                            "type": "user_transcription",
-                            "text": text,
-                        })
-                        # Text-injection: if the child has spoken but research hasn't
-                        # started yet, reinforce the topic as a text turn.
-                        # The native audio model is unreliable at triggering function
-                        # calls from audio alone — a matching text turn ensures the
-                        # text-based function-calling path fires immediately.
-                        # Guard: inject once only (topic_text_injected) and stop once
-                        # research_topic has been called (research_started).
-                        if not research_started and not topic_text_injected and text:
-                            topic_text_injected = True
-                            logger.debug("Injecting text turn for topic: %s", text)
-                            live_queue.send_content(
-                                types.Content(
-                                    role="user",
-                                    parts=[types.Part(text=f"Tell me a story about {text}")],
-                                )
+                        if input_state["suppress_realtime_audio"]:
+                            logger.debug(
+                                "Ignoring input transcription while explicit text turn is in flight: %s",
+                                text,
                             )
-                        elif research_started and choice_state["injection_enabled"] and text:
-                            # Chapter boundary: narration + wonder question finished.
-                            # Inject the verbal response as STORY_CHOICE so the model
-                            # calls generate_story immediately rather than entering teacher mode.
-                            choice_state["injection_enabled"] = False
-                            logger.info("Verbal choice injection at chapter boundary: %s", text)
-                            live_queue.send_content(
-                                types.Content(
-                                    role="user",
-                                    parts=[types.Part(text=f"STORY_CHOICE: {text}")],
+                        else:
+                            logger.debug("User said: %s", text)
+                            await ws.send_json({
+                                "type": "user_transcription",
+                                "text": text,
+                            })
+                            # Text-injection: if the child has spoken but research hasn't
+                            # started yet, reinforce the topic as a text turn.
+                            # The native audio model is unreliable at triggering function
+                            # calls from audio alone — a matching text turn ensures the
+                            # text-based function-calling path fires immediately.
+                            # Guard: inject once only (topic_text_injected) and stop once
+                            # research_topic has been called (research_started).
+                            if (
+                                not research_started
+                                and not topic_text_injected
+                                and not input_state["explicit_story_prompt_sent"]
+                                and text
+                            ):
+                                topic_text_injected = True
+                                input_state["explicit_story_prompt_sent"] = True
+                                input_state["suppress_realtime_audio"] = True
+                                logger.debug("Injecting text turn for topic: %s", text)
+                                live_queue.send_content(
+                                    types.Content(
+                                        role="user",
+                                        parts=[types.Part(text=f"Tell me a story about {text}")],
+                                    )
                                 )
-                            )
+                            elif (
+                                choice_state["injection_enabled"]
+                                and input_state["story_context_ready"]
+                                and text
+                            ):
+                                choice_state["injection_enabled"] = False
+                                if _should_inject_story_choice(text):
+                                    input_state["suppress_realtime_audio"] = True
+                                    # Chapter boundary: narration + wonder question finished.
+                                    # Convert likely continuation directions into explicit
+                                    # STORY_CHOICE text because the native audio model is
+                                    # still less reliable at tool-calling from raw audio alone.
+                                    logger.info("Verbal choice injection at chapter boundary: %s", text)
+                                    live_queue.send_content(
+                                        types.Content(
+                                            role="user",
+                                            parts=[types.Part(text=f"STORY_CHOICE: {text}")],
+                                        )
+                                    )
+                                else:
+                                    logger.info(
+                                        "Post-chapter utterance treated as conversation, not STORY_CHOICE: %s",
+                                        text,
+                                    )
 
                 # ── Output transcription (agent speech → text) ────────────────
                 # Only emit the *finished* transcription (not intermediate partials)
@@ -346,6 +494,7 @@ async def audio_mode_session(
                 # than a sequence of progressive rewrites.
                 if event.output_transcription:
                     if event.output_transcription.finished and event.output_transcription.text:
+                        input_state["suppress_realtime_audio"] = False
                         await ws.send_json({
                             "type": "transcription",
                             "text": event.output_transcription.text.strip(),
@@ -363,11 +512,12 @@ async def audio_mode_session(
                         await ws.send_json({"type": "tool_call", "name": _fc_name})
                         if _fc_name == "research_topic":
                             research_started = True  # Stop text injection
+                            input_state["story_context_ready"] = True
                         elif _fc_name == "generate_story":
                             # New chapter starting — disable injection until this chapter ends
                             choice_state["chapter_done_pending_final"] = False
                             choice_state["injection_enabled"] = False
-                            if not research_started:
+                            if not input_state["story_context_ready"]:
                                 logger.warning(
                                     "generate_story called without research_topic — "
                                     "model skipped research (prompt instruction not followed)"
@@ -385,6 +535,7 @@ async def audio_mode_session(
                     # at the client AFTER the tool_call/tool_result ordering is complete.
                     if _fr_name == "generate_story":
                         story_ready_event.set()
+                        input_state["story_context_ready"] = True
                         # Mark that a chapter just completed — arm the injection gate.
                         # injection_enabled is set True by is_final_response() below once
                         # the model finishes narrating and asking its wonder question.
@@ -394,17 +545,19 @@ async def audio_mode_session(
                 # ── Turn complete ─────────────────────────────────────────────
                 if event.is_final_response():
                     seen_tool_calls.clear()
-                    # await ws.send_json({"type": "turn_complete"})  # disabled — frontend UX test
+                    input_state["suppress_realtime_audio"] = False
                     # If a chapter just finished narrating (wonder question included),
                     # enable verbal choice injection for the child's next utterance.
                     if choice_state["chapter_done_pending_final"]:
                         choice_state["chapter_done_pending_final"] = False
                         choice_state["injection_enabled"] = True
                         logger.debug("Chapter boundary reached — verbal STORY_CHOICE injection armed")
+                    await ws.send_json({"type": "turn_complete"})
 
                 # ── Barge-in / interrupted ────────────────────────────────────
                 if event.interrupted:
                     seen_tool_calls.clear()
+                    input_state["suppress_realtime_audio"] = False
                     # Barge-in during narration: cancel chapter boundary detection so
                     # we don't inject STORY_CHOICE for a mid-chapter question.
                     choice_state["chapter_done_pending_final"] = False

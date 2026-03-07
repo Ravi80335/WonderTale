@@ -133,6 +133,14 @@ export function useStoryMessages(options: StoryMessageOptions) {
   const [transcriptions, setTranscriptions] = useState<string[]>([]);
   const [lastTurnTranscription, setLastTurnTranscription] = useState('');
 
+  const flushCurrentTranscription = useCallback(() => {
+    const captured = currentTranscriptionRef.current.trim();
+    if (!captured) return;
+    currentTranscriptionRef.current = '';
+    setLastTurnTranscription(captured);
+    setTranscriptions((prev) => [...prev, captured]);
+  }, []);
+
   /** Called by handleSelectChoice on chapter transitions to wipe transcript state. */
   const clearTranscriptions = useCallback(() => {
     setTranscriptions([]);
@@ -177,15 +185,13 @@ export function useStoryMessages(options: StoryMessageOptions) {
 
         case 'turn_complete':
           // Flush the accumulated conversational turn into the Discover list.
-          if (currentTranscriptionRef.current) {
-            const captured = currentTranscriptionRef.current;
-            currentTranscriptionRef.current = '';
-            setLastTurnTranscription(captured);
-            setTranscriptions((prev) => [...prev, captured]);
-          }
+          flushCurrentTranscription();
           break;
 
         case 'interrupted':
+          // Preserve the partial narration/answer that was already spoken so
+          // the interruption overlay can show the most recent spoken context.
+          flushCurrentTranscription();
           stopAudio();
           setStoryBookState('NARRATING');
           break;
@@ -345,8 +351,10 @@ export function useStoryMessages(options: StoryMessageOptions) {
       setStorySegments,
       setStoryChoices,
       setQuizQuestions,
+      setActiveStoryRouteId,
       handleSubscriptionUpdate,
       clearTranscriptions,
+      flushCurrentTranscription,
       onFirstContent,
     ],
   );
