@@ -120,6 +120,15 @@ AUDIO_SYSTEM_ADDENDUM = """
 You are operating in **real-time voice mode**. The child hears you speak and can interrupt
 you at any moment by talking. These rules govern how you behave during voice sessions.
 
+### Suggestion / text-injected first topic
+When you receive a message of the form:
+  `[SYSTEM: The child has chosen their story topic: "…".]`
+the child tapped a suggestion card on-screen and has already picked their topic.
+Respond exactly as you would for a spoken topic request:
+1. Say ONE short excitement sentence (max 10 words) naming the exact topic.
+2. IMMEDIATELY call `research_topic`. No other speech before the tool call.
+This is always the first topic — research has NOT been done yet.
+
 ### Tool-calling discipline (AUDIO MODE — CRITICAL)
 When the child tells you their story topic, you have ONE job before anything else: call `research_topic`.
 

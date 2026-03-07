@@ -160,7 +160,7 @@ export default function InterruptionOverlay({
                 scrollbarWidth: "none",
               }}
             >
-              {promptText}
+              {/* {promptText} */}
             </motion.p>
           )}
 

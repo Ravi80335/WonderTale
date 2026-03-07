@@ -94,6 +94,8 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
   // Suggestion cycling — 3 random picks, one shown at a time
   const [suggestions, setSuggestions] = useState<Suggestion[]>(() => pickRandomSuggestions(3));
   const [suggIdx, setSuggIdx] = useState(0);
+  // Flips true when a suggestion is tapped (hides the pill; conjuring stays false until tool_call)
+  const [suggestionSelected, setSuggestionSelected] = useState(false);
   // Flips true when a tool_call arrives (story is being conjured)
   const [isConjuring, setIsConjuring] = useState(false);
 
@@ -119,12 +121,12 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
       .catch(() => {});
   }, []);
 
-  // Auto-cycle one suggestion at a time every 3.5 s (pauses when conjuring)
+  // Auto-cycle one suggestion at a time every 3.5 s (pauses when conjuring or suggestion selected)
   useEffect(() => {
-    if (isConjuring) return;
+    if (isConjuring || suggestionSelected) return;
     const t = setInterval(() => setSuggIdx((i) => (i + 1) % suggestions.length), 3500);
     return () => clearInterval(t);
-  }, [isConjuring, suggestions.length]);
+  }, [isConjuring, suggestionSelected, suggestions.length]);
 
   // ── WS message handler ────────────────────────────────────────────────────
   useEffect(() => {
@@ -477,7 +479,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                     }}
                   >
                     <AnimatePresence mode="wait">
-                      {suggestions[suggIdx] && (
+                      {!suggestionSelected && suggestions[suggIdx] && (
                         <motion.button
                           key={suggIdx}
                           initial={{ opacity: 0, y: 10 }}
@@ -488,7 +490,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
                           whileTap={{ scale: 0.97 }}
                           onClick={() => {
                             sendText(`Tell me a story about ${suggestions[suggIdx].topic}`);
-                            setIsConjuring(true);
+                            setSuggestionSelected(true);
                           }}
                           style={{
                             display: "flex",

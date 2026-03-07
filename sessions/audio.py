@@ -40,7 +40,7 @@ from core import audio_runner
 from db import get_db, crud
 from sessions.context import current_session_id
 from sessions.helpers import apply_profile
-from sessions.media_queue import create_queue, destroy_queue, drain_loop
+from sessions.media_queue import create_queue, destroy_queue, drain_loop, register_gate, unregister_gate
 from sessions.session_timeout import SESSION_TIMEOUT_SECONDS, session_timeout_task
 from subscriptions.models import TIER_CONFIG, SubscriptionTier
 from subscriptions.service import SubscriptionService
@@ -174,9 +174,10 @@ async def audio_mode_session(
 
     # Gate that drain_loop waits on before sending media messages.
     # Set by downstream_loop after tool_result:generate_story is sent to the client,
-    # guaranteeing tool_call/tool_result frames arrive at the frontend before
-    # illustration / accessibility_text / story_choices / quiz_data.
+    # OR directly by story_tool.py via signal_story_ready() when ADK BIDI events
+    # fail to deliver get_function_responses() (known quirk with text-injected turns).
     story_ready_event = asyncio.Event()
+    register_gate(session.id, story_ready_event)
 
     # State for verbal choice injection at chapter boundaries.
     # After each chapter narration ends (is_final_response fires post-generate_story),
@@ -191,6 +192,9 @@ async def audio_mode_session(
         "explicit_story_prompt_sent": False,
         "story_context_ready": False,
         "suppress_realtime_audio": False,
+        # Counts how many "call research_topic now" nudges have been sent after
+        # the excitement turn — prevents infinite loop if model keeps ignoring them.
+        "topic_nudge_count": 0,
     }
 
     async def upstream_loop():
@@ -239,6 +243,10 @@ async def audio_mode_session(
                         text_body = (msg.get("text") or "").strip()
                         if not text_body:
                             continue
+                        logger.info(
+                            "Text turn received: %s [user=%s]",
+                            text_body[:80], user_id[:8],
+                        )
                         if _is_story_request_text(text_body):
                             input_state["explicit_story_prompt_sent"] = True
                             input_state["suppress_realtime_audio"] = True
@@ -246,6 +254,26 @@ async def audio_mode_session(
                                 input_state["story_context_ready"] = True
                                 choice_state["chapter_done_pending_final"] = False
                                 choice_state["injection_enabled"] = False
+                            else:
+                                # First-topic via suggestion tap or text seed.
+                                # Wrap as a system instruction (same pattern as apply_profile
+                                # with pending_topic) so native audio BIDI reliably calls
+                                # research_topic. Plain "tell me a story about X" user text
+                                # turns are acknowledged vocally but tool calls are skipped.
+                                input_state["topic_nudge_count"] = 0  # fresh request
+                                prefix = "tell me a story about "
+                                topic_phrase = (
+                                    text_body[len(prefix):].strip()
+                                    if text_body.lower().startswith(prefix)
+                                    else text_body
+                                )
+                                text_body = (
+                                    f"[SYSTEM: The child has chosen their story topic: "
+                                    f"\"{topic_phrase}\". "
+                                    f"Say ONE short excitement sentence (max 10 words) naming the "
+                                    f"exact topic, then IMMEDIATELY call research_topic. "
+                                    f"Do not say anything else before the tool call.]"
+                                )
                         content = types.Content(
                             role="user",
                             parts=[types.Part(text=text_body)],
@@ -420,7 +448,12 @@ async def audio_mode_session(
                             and part.inline_data.mime_type
                             and "audio" in part.inline_data.mime_type
                         ):
-                            input_state["suppress_realtime_audio"] = False
+                            # Keep mic audio suppressed while waiting for research_topic.
+                            # Without this guard, the excitement-sentence audio chunk resets
+                            # the flag → bypassVAD silence floods back → model enters audio-
+                            # waiting mode and never calls the function.
+                            if not (input_state["explicit_story_prompt_sent"] and not research_started):
+                                input_state["suppress_realtime_audio"] = False
                             await ws.send_bytes(part.inline_data.data)
 
                 # ── Input transcription (user speech → text) ─────────────────
@@ -494,7 +527,8 @@ async def audio_mode_session(
                 # than a sequence of progressive rewrites.
                 if event.output_transcription:
                     if event.output_transcription.finished and event.output_transcription.text:
-                        input_state["suppress_realtime_audio"] = False
+                        if not (input_state["explicit_story_prompt_sent"] and not research_started):
+                            input_state["suppress_realtime_audio"] = False
                         await ws.send_json({
                             "type": "transcription",
                             "text": event.output_transcription.text.strip(),
@@ -545,7 +579,32 @@ async def audio_mode_session(
                 # ── Turn complete ─────────────────────────────────────────────
                 if event.is_final_response():
                     seen_tool_calls.clear()
-                    input_state["suppress_realtime_audio"] = False
+                    if input_state["explicit_story_prompt_sent"] and not research_started:
+                        # Model completed a turn (excitement sentence) but still hasn't
+                        # called research_topic. Keep mic suppressed and inject a nudge.
+                        if input_state["topic_nudge_count"] < 3:
+                            input_state["topic_nudge_count"] += 1
+                            logger.info(
+                                "Excitement turn ended without research_topic — injecting nudge %d/3 [user=%s]",
+                                input_state["topic_nudge_count"], user_id[:8],
+                            )
+                            live_queue.send_content(
+                                types.Content(
+                                    role="user",
+                                    parts=[types.Part(text=(
+                                        "[SYSTEM: Call research_topic RIGHT NOW for the story topic "
+                                        "just stated. Do NOT speak — just call the function immediately.]"
+                                    ))],
+                                )
+                            )
+                        else:
+                            logger.warning(
+                                "research_topic not called after 3 nudges — releasing suppression [user=%s]",
+                                user_id[:8],
+                            )
+                            input_state["suppress_realtime_audio"] = False
+                    else:
+                        input_state["suppress_realtime_audio"] = False
                     # If a chapter just finished narrating (wonder question included),
                     # enable verbal choice injection for the child's next utterance.
                     if choice_state["chapter_done_pending_final"]:
@@ -625,5 +684,6 @@ async def audio_mode_session(
     finally:
         # Idempotent — safe to call even if timeout_task already closed it.
         live_queue.close()
+        unregister_gate(session.id)
         destroy_queue(session.id)
         logger.info("Audio session ended [session_id=%s user=%s]", session.id, user_id[:8])

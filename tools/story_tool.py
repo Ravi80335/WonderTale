@@ -26,7 +26,7 @@ from google.genai import types
 from agents.story import story_agent
 from db import get_db, crud
 from sessions.context import current_session_id, current_user_id, current_chapter_tracker
-from sessions.media_queue import push
+from sessions.media_queue import push, signal_story_ready
 from subscriptions.service import SubscriptionService
 from tools.illustration_tool import generate_and_queue_illustration
 from tools.illustration_architect_tool import generate_artistic_prompt
@@ -413,6 +413,11 @@ async def generate_story(
                 story_id=str(story_uuid) if story_uuid else None,
             )
         )
+        # Open the drain gate so media messages flow to the client immediately.
+        # This is the PRIMARY signal — downstream_loop may also set the gate via
+        # ADK BIDI tool_result events, but those are unreliable for text-injected
+        # turns in native audio mode (they can arrive 13+ seconds late or never).
+        signal_story_ready(media_session_id)
     else:
         if not media_session_id:
             logger.warning("[Story] No session_id in context — skipping media tasks")

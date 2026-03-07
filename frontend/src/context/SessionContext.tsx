@@ -133,6 +133,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Always reflects the latest profile without being a useCallback dep.
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  // Once the session becomes story-ready, hold subsequent WS messages until the
+  // next screen registers its handler. This prevents VoiceInputScreen from
+  // swallowing story payloads during the transition to LivingStorybookScreen.
+  const bufferUntilNextHandlerRef = useRef(false);
 
   // ── Message routing ─────────────────────────────────────────────────────────
 
@@ -161,19 +165,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSessionError(msg.message || "An unknown error occurred.");
     }
 
-    // Advance to ACTIVE — and navigate to StoryTransitionScreen — once the first
-    // meaningful tool has completed.  Primary trigger: research_topic (normal flow,
-    // fires after ~15 s of research so the transition plays while story generates).
-    // Fallback: generate_story (catches cases where the model skips research_topic
-    // and calls generate_story directly, which would otherwise leave the session
-    // stuck on VoiceInputScreen).
+    // Advance to ACTIVE as soon as the session is definitively story-ready.
+    // Tool results are the normal trigger, but in audio mode the ADK BIDI tool
+    // events can arrive very late. The side-channel story payloads are timelier,
+    // so they also count as proof that we should leave VoiceInputScreen now.
     if (statusRef.current === "CONNECTING") {
-      if (
+      const hasActiveToolResult =
         msg.type === "tool_result" &&
-        (msg.name === "research_topic" || msg.name === "generate_story")
-      ) {
-        statusRef.current = "ACTIVE";
-        setSessionStatus("ACTIVE");
+        (msg.name === "research_topic" || msg.name === "generate_story");
+      const hasStoryPayload =
+        msg.type === "story_id" ||
+        msg.type === "accessibility_text" ||
+        msg.type === "illustration" ||
+        msg.type === "story_choices" ||
+        msg.type === "quiz_data";
+
+      if (hasActiveToolResult || hasStoryPayload) {
+        bufferUntilNextHandlerRef.current = true;
+        updateStatus("ACTIVE");
       }
     }
 
@@ -188,6 +197,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (msg.type === "session_resumption" && msg.token) {
       resumeTokenRef.current = msg.token;
       sessionStorage.setItem("wondertale_resume_token", msg.token);
+    }
+
+    // During the screen handoff from VoiceInputScreen -> StoryTransition ->
+    // LivingStorybookScreen, hold all inbound messages so the temporary
+    // VoiceInputScreen handler does not drop story payloads it doesn't consume.
+    if (bufferUntilNextHandlerRef.current) {
+      bufferedMsgsRef.current.push(msg);
+      return;
     }
 
     // Route to registered screen handler, or buffer
@@ -277,6 +294,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // capture the greeting transcription while still on that screen.
       // endSession() already cleared the handler from any prior session.
       bufferedMsgsRef.current = [];
+      bufferUntilNextHandlerRef.current = false;
       hasSentInitRef.current = false;
       greetingRef.current = "";
       pendingTopicRef.current = topic;
@@ -301,6 +319,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     updateStatus("IDLE");
     hasSentInitRef.current = false;
     bufferedMsgsRef.current = [];
+    bufferUntilNextHandlerRef.current = false;
     messageHandlerRef.current = null;
     pendingTopicRef.current = null;
     greetingRef.current = "";
@@ -319,10 +338,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const setMessageHandler = useCallback((handler: ((msg: WsServerMessage) => void) | null) => {
     messageHandlerRef.current = handler;
-    // Flush any messages that arrived before this screen mounted
-    if (handler && bufferedMsgsRef.current.length > 0) {
-      const flushed = bufferedMsgsRef.current.splice(0);
-      flushed.forEach((m) => handler(m));
+    // A new non-null handler means the next story screen is ready. Release any
+    // transition hold and flush messages that arrived during the handoff.
+    if (handler) {
+      bufferUntilNextHandlerRef.current = false;
+      if (bufferedMsgsRef.current.length > 0) {
+        const flushed = bufferedMsgsRef.current.splice(0);
+        flushed.forEach((m) => handler(m));
+      }
     }
   }, []);
 

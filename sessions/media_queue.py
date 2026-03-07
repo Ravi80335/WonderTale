@@ -24,6 +24,12 @@ logger = logging.getLogger(__name__)
 _MAX_QUEUE_SIZE = 200
 _queues: dict[str, asyncio.Queue] = {}
 
+# Per-session gate events — registered by audio.py, signaled by story_tool.py.
+# This bypasses the ADK BIDI event stream which can fail to deliver
+# get_function_calls() / get_function_responses() for text-injected turns,
+# leaving story_ready_event unset and drain_loop blocked for 120+ seconds.
+_gates: dict[str, asyncio.Event] = {}
+
 
 def create_queue(session_id: str) -> asyncio.Queue:
     """Create and register a media queue for a session."""
@@ -35,6 +41,33 @@ def create_queue(session_id: str) -> asyncio.Queue:
 def get_queue(session_id: str) -> asyncio.Queue | None:
     """Retrieve the queue for a session (None if session not registered)."""
     return _queues.get(session_id)
+
+
+def register_gate(session_id: str, event: asyncio.Event) -> None:
+    """Register a story_ready gate event for direct signaling from tools."""
+    _gates[session_id] = event
+
+
+def unregister_gate(session_id: str) -> None:
+    """Remove the gate reference (cleanup on session end)."""
+    _gates.pop(session_id, None)
+
+
+def signal_story_ready(session_id: str) -> None:
+    """Open the drain gate so media messages flow to the client.
+
+    Called by story_tool.py after generate_story completes and queues media
+    messages.  Acts as a fallback for when the ADK BIDI event stream does not
+    deliver tool_result:generate_story (known quirk with text-injected turns
+    in native audio mode).
+    """
+    ev = _gates.get(session_id)
+    if ev and not ev.is_set():
+        ev.set()
+        logger.info(
+            "[MediaQueue] Gate opened by story_tool for session %s",
+            session_id[:8],
+        )
 
 
 def destroy_queue(session_id: str) -> None:
@@ -86,13 +119,14 @@ async def drain_loop(
               story_choices / quiz_data from the media queue — even though the
               tools complete and push their side-effects before the ADK stream
               delivers the corresponding function-call events.
-              The gate should be set by downstream_loop after it sends
-              tool_result:generate_story. A 120-second timeout prevents the
-              drain loop from hanging if an error occurs before the gate is set.
+              The gate is set by either:
+              (a) downstream_loop after it sends tool_result:generate_story, or
+              (b) story_tool.py via signal_story_ready() after generate_story completes.
+              A 30-second timeout prevents the drain loop from hanging if neither fires.
     """
     if gate is not None:
         try:
-            await asyncio.wait_for(gate.wait(), timeout=120.0)
+            await asyncio.wait_for(gate.wait(), timeout=30.0)
         except asyncio.TimeoutError:
             pass  # Proceed anyway — better to send out-of-order than not at all
 

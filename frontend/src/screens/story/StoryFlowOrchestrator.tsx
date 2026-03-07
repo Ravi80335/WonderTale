@@ -1,7 +1,11 @@
 import { useEffect, useState, useRef } from "react";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSession } from "../../context/SessionContext";
 import { useApp } from "../../context/AppContext";
+import { useAuth } from "../../context/AuthContext";
+import { getStoryDetails } from "../../lib/api";
+import { pickRenderableMediaUrl } from "../../lib/media";
 import VoiceInputScreen from "./VoiceInputScreen";
 import StoryTransitionScreen from "./StoryTransitionScreen";
 import LivingStorybookScreen from "./LivingStorybookScreen";
@@ -34,7 +38,21 @@ export default function StoryFlowOrchestrator({
   performCurtainTransition,
 }: StoryFlowOrchestratorProps) {
   const { startSession, endSession, sessionStatus, sessionError, isConnected } = useSession();
-  const { isReplaySession } = useApp();
+  const {
+    isReplaySession,
+    activeStoryRouteId: appActiveStoryRouteId,
+    storySegments,
+    setStorySegments,
+    setStoryChoices,
+    setQuizQuestions,
+    setCurrentResearchFact,
+    setCurrentIllustrationUrl,
+    setStoryIllustrations,
+    setStoryChapters,
+  } = useApp();
+  const { userId } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [storyTopic, setStoryTopic] = useState("");
   const [showDisconnectError, setShowDisconnectError] = useState(false);
   const [storyContentStarted, setStoryContentStarted] = useState(false);
@@ -65,6 +83,67 @@ export default function StoryFlowOrchestrator({
       setScreen("STORY_TRANSITION");
     }
   }, [sessionStatus, screen, setScreen]);
+
+  // ── Deep-link / refresh hydration ──────────────────────────────────────────
+  // When the URL is /story/:id (not "live") and no WS session is active, fetch
+  // story data from the API so the user can view a previously generated story.
+  // This replaces the old useRouteScreenSync hydration which couldn't access
+  // SessionContext (it lives outside SessionProvider).
+  const hydrationStateRef = useRef({
+    activeStoryRouteId: null as string | null,
+    isReplaySession: false,
+    storySegmentsLength: 0,
+  });
+  hydrationStateRef.current = {
+    activeStoryRouteId: appActiveStoryRouteId,
+    isReplaySession,
+    storySegmentsLength: storySegments.length,
+  };
+
+  useEffect(() => {
+    const storyMatch = matchPath("/story/:storyId", location.pathname);
+    const routeStoryId = storyMatch?.params.storyId
+      ? decodeURIComponent(storyMatch.params.storyId)
+      : null;
+    if (!routeStoryId || routeStoryId === "live" || !userId) return;
+
+    // Live session — story data arrives via WebSocket, not API.
+    if (sessionStatus !== "IDLE") return;
+
+    const state = hydrationStateRef.current;
+    // Already hydrated from Home/Library selection — skip duplicate fetch.
+    if (
+      state.isReplaySession &&
+      state.activeStoryRouteId === routeStoryId &&
+      state.storySegmentsLength > 0
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const hydrate = async () => {
+      try {
+        const details = await getStoryDetails(userId, routeStoryId);
+        if (cancelled) return;
+        setStorySegments(details.segments);
+        setStoryChoices(details.choices.length > 0 ? details.choices : null);
+        setQuizQuestions(details.quiz.length > 0 ? details.quiz : null);
+        setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
+        setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], details.thumbnailUrl));
+        setCurrentStoryTopic(details.title);
+        setStoryIllustrations(details.illustrations ?? []);
+        setStoryChapters(details.chapters ?? []);
+        setIsReplaySession(true);
+      } catch (err) {
+        console.error("Failed to hydrate story from route", err);
+        if (!cancelled) navigate("/", { replace: true });
+      }
+    };
+
+    hydrate();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, userId, sessionStatus]);
 
   const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
     setStoryContentStarted(false);
