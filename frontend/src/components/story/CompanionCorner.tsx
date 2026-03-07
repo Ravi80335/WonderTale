@@ -21,6 +21,8 @@ interface Props {
   handleCompanionTap: () => void;
   handleRevealAnswer: () => void;
   markDiscoverActivity: () => void;
+  companionInnocence: boolean;
+  setCompanionInnocence: (val: boolean) => void;
 }
 
 export default function CompanionCorner({
@@ -34,10 +36,10 @@ export default function CompanionCorner({
   handleCompanionTap,
   handleRevealAnswer,
   markDiscoverActivity,
+  companionInnocence,
+  setCompanionInnocence,
 }: Props) {
-  // Wave / innocence animations are purely visual and don't need to escape this component.
   const [companionWaveDone, setCompanionWaveDone] = useState(true);
-  const [companionInnocence, setCompanionInnocence] = useState(false);
   const [hintPulseId, setHintPulseId] = useState(0);
   const [viewport, setViewport] = useState({ width: 1280, height: 720 });
   const wasBubbleVisibleRef = useRef(false);
@@ -222,7 +224,6 @@ export default function CompanionCorner({
                     whileTap={{ scale: 0.97 }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setCompanionInnocence(true);
                       handleRevealAnswer();
                     }}
                     style={{

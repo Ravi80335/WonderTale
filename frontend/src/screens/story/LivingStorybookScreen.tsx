@@ -42,9 +42,10 @@ interface ChapterData {
 interface Props {
   topic: string;
   onStoryEnd: (wasReplay?: boolean) => void;
+  onFirstContent?: () => void;
 }
 
-export default function LivingStorybookScreen({ onStoryEnd }: Props) {
+export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Props) {
   const {
     currentIllustrationUrl,
     setCurrentIllustrationUrl,
@@ -110,6 +111,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     handleCompanionTap,
     handleRevealAnswer,
     discoverLastActivityRef,
+    companionInnocence,
+    setCompanionInnocence,
   } = useDiscoverCompanion({ showDiscover, quizQuestions, discoverQuestionIdx });
   // ── Chapter tracking — slides accumulate across continuations ─────────────
   // Each chapter records where it starts in the flat `slides` array plus its
@@ -419,6 +422,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             currentTranscriptionRef.current = "";
           }
 
+          if (!hasContentRef.current) onFirstContent?.();
           slidesRef.current = [...slidesRef.current, text];
           setSlides((prev) => [...prev, text]);
           hasContentRef.current = true;
@@ -641,11 +645,11 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
       const direction = choice.story_direction || choice.description || choice.label;
 
-      if (isReplay) {
-        // ── Replay continuation ──────────────────────────────────────────────
-        // No active WS session exists in replay mode. Start a new text-mode
-        // session, inject prior story context so the backend treats this as
-        // a continuation, then fire STORY_CHOICE once the WS connects.
+      if (isReplay || !isConnected) {
+        // ── Replay / reconnect continuation ─────────────────────────────────
+        // No active WS session exists (replay mode or live session dropped).
+        // Start a new session, inject prior story context so the backend treats
+        // this as a continuation, then fire STORY_CHOICE once the WS connects.
         const chaptersDone = chaptersRef.current.length - 1; // all but the new one just pushed
         const totalSegments = slidesRef.current.length; // segments accumulated so far
         if (activeStoryRouteId) {
@@ -654,8 +658,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         // Flip to live mode so auto-advance, wand invitation, etc. activate.
         setIsReplaySession(false);
         // Start the session. SessionContext sees it's a resume and will automatically
-        // send STORY_CHOICE: {topic} after sending the resume context payload.
-        startSession(direction, "text");
+        // send STORY_CHOICE: {direction} after sending the resume context payload.
+        startSession(direction, sessionMode || "text");
       } else {
         // ── Live mode (normal path) ──────────────────────────────────────────
         // Send the story direction so the orchestrator calls generate_story
@@ -910,6 +914,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         handleCompanionTap={handleCompanionTap}
         handleRevealAnswer={handleRevealAnswer}
         markDiscoverActivity={markDiscoverActivity}
+        companionInnocence={companionInnocence}
+        setCompanionInnocence={setCompanionInnocence}
       />
 
       {/* z25: Thinking indicator — shown when agent is processing child's speech */}

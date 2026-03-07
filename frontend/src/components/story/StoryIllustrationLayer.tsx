@@ -28,9 +28,14 @@ export default function StoryIllustrationLayer({
         transition={{ duration: 0.35, ease: "easeOut" }}
         style={{
           position: "absolute",
-          inset: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          height: "50%",
           zIndex: "var(--wt-z-illustration)" as unknown as number,
-          background: illustrationUrl ? `url(${illustrationUrl}) center/cover` : "var(--wt-gradient-dusk)",
+          background: illustrationUrl
+            ? `linear-gradient(to bottom, transparent 55%, rgba(15,5,35,0.92) 100%), #0d0d1a url(${illustrationUrl}) top center/cover no-repeat`
+            : "var(--wt-gradient-dusk)",
           cursor: swipeable ? 'grab' : undefined,
         }}
       />

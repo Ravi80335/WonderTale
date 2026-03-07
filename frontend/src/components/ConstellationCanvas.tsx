@@ -364,10 +364,11 @@ export default function ConstellationCanvas({
 
       // ── Draw edges ──
       edges.forEach((edge, i) => {
-        const start = i * EDGE_STAGGER + 100;
-        const prog = Math.min(1, Math.max(0, (elapsed - start) / EDGE_DUR));
+        // In completion mode existing edges draw instantly — only the birth line animates
+        const prog = mode === 'completion'
+          ? 1
+          : Math.min(1, Math.max(0, (elapsed - (i * EDGE_STAGGER + 100)) / EDGE_DUR));
         if (prog <= 0) return;
-        // Draw animated partial line
         const ex = edge.from.x + (edge.to.x - edge.from.x) * prog;
         const ey = edge.from.y + (edge.to.y - edge.from.y) * prog;
         drawLine(ctx,
@@ -394,8 +395,10 @@ export default function ConstellationCanvas({
 
       // ── Draw nodes ──
       displayNodes.forEach((node, i) => {
-        const start = i * NODE_STAGGER + 300;
-        const alpha = Math.min(1, Math.max(0, (elapsed - start) / NODE_DUR));
+        // In completion mode existing nodes appear instantly
+        const alpha = mode === 'completion'
+          ? 1
+          : Math.min(1, Math.max(0, (elapsed - (i * NODE_STAGGER + 300)) / NODE_DUR));
         if (alpha <= 0) return;
 
         const twinkle = 0.85 + 0.15 * Math.sin(t * 0.002 + i * 0.85);

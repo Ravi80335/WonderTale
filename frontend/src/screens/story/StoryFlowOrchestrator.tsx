@@ -37,6 +37,7 @@ export default function StoryFlowOrchestrator({
   const { isReplaySession } = useApp();
   const [storyTopic, setStoryTopic] = useState("");
   const [showDisconnectError, setShowDisconnectError] = useState(false);
+  const [storyContentStarted, setStoryContentStarted] = useState(false);
 
   const displayError = showDisconnectError || !!sessionError;
 
@@ -51,6 +52,7 @@ export default function StoryFlowOrchestrator({
       !isConnected &&
       sessionStatus !== "IDLE" &&
       !isReplaySession &&
+      !storyContentStarted &&
       (screen === "STORY_TRANSITION" || screen === "LIVING_STORYBOOK")
     ) {
       setShowDisconnectError(true);
@@ -65,6 +67,7 @@ export default function StoryFlowOrchestrator({
   }, [sessionStatus, screen, setScreen]);
 
   const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
+    setStoryContentStarted(false);
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
     setActiveStoryRouteId("live");
@@ -74,6 +77,7 @@ export default function StoryFlowOrchestrator({
   };
 
   const handleStoryEnd = (wasReplay?: boolean) => {
+    setStoryContentStarted(false);
     endSession();
     setActiveStoryRouteId(null);
     if (wasReplay) {
@@ -155,7 +159,7 @@ export default function StoryFlowOrchestrator({
           transition={{ duration: 0.25 }}
           style={{ position: "fixed", inset: 0 }}
         >
-          <LivingStorybookScreen topic={storyTopic || currentStoryTopic} onStoryEnd={handleStoryEnd} />
+          <LivingStorybookScreen topic={storyTopic || currentStoryTopic} onStoryEnd={handleStoryEnd} onFirstContent={() => setStoryContentStarted(true)} />
         </motion.div>
       )}
 

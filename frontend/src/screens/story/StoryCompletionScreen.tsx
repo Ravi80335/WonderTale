@@ -103,6 +103,13 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
     ];
     return options[seed];
   }, [profile.name, topic]);
+  const sleepButtonText = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 17) return "Back to Home 🌅";
+    if (hour >= 17 && hour < 21) return "Take a Break 🌆";
+    return "Time to Sleep 🌙";
+  }, []);
+
   const completionThumb = newStory?.thumbnailUrl ?? newStory?.thumbnailBase64 ?? currentIllustrationUrl ?? null;
 
   const handleAnotherStory = () => {
@@ -356,7 +363,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                   cursor: "pointer",
                 }}
               >
-                Time to Sleep 🌙
+                {sleepButtonText}
               </motion.button>
             </motion.div>
           )}

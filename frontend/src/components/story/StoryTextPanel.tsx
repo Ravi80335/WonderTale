@@ -125,7 +125,7 @@ export default function StoryTextPanel({
         left: 0,
         right: 0,
         background:
-          !isWaiting || progressPct > 0 ? "linear-gradient(180deg, transparent 0%, rgba(13,13,26,0.88) 22%, rgba(13,13,26,0.95) 100%)" : "transparent",
+          !isWaiting || progressPct > 0 ? "linear-gradient(180deg, transparent 0%, rgba(15,5,35,0.88) 22%, rgba(15,5,35,0.97) 100%)" : "transparent",
         backdropFilter: "blur(3px)",
         WebkitBackdropFilter: "blur(3px)",
         zIndex: "var(--wt-z-text-panel)" as unknown as number,
@@ -258,7 +258,7 @@ export default function StoryTextPanel({
                 left: 0,
                 right: 0,
                 height: 140,
-                background: "linear-gradient(0deg, rgba(13,13,26,0.95) 0%, rgba(13,13,26,0) 100%)",
+                background: "linear-gradient(0deg, rgba(15,5,35,0.97) 0%, rgba(15,5,35,0) 100%)",
                 pointerEvents: "none",
               }}
             />
@@ -298,7 +298,7 @@ export default function StoryTextPanel({
         <div
           style={{
             position: "fixed",
-            left: 70,
+            ...(progressPct > 0 ? { right: 70 } : { left: 70 }),
             bottom: 140,
             pointerEvents: "none",
             zIndex: 11,

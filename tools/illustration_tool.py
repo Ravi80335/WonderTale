@@ -39,7 +39,7 @@ _MOCK_COLOURS = [
 ]
 
 
-def _make_mock_png(segment_index: int, width: int = 640, height: int = 360) -> bytes:
+def _make_mock_png(segment_index: int, width: int = 512, height: int = 512) -> bytes:
     """
     Return a minimal valid PNG filled with a solid colour.
     Built with only stdlib (struct + zlib) — no Pillow required.
@@ -136,7 +136,8 @@ def _build_image_prompt(
         f"A young adventurer named {child_name} explores the world of {topic}. "
         f"Scene {segment_index + 1}: {scene_snippet} "
         f"Style: magical, warm colors, whimsical, age-appropriate, "
-        f"no text or letters in the image, soft pastel palette, dreamlike."
+        f"no text or letters in the image, soft pastel palette, dreamlike. "
+        f"Square format (1:1 aspect ratio), full scene centered in frame."
     )
 
 
