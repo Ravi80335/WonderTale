@@ -121,7 +121,7 @@ export default function OnboardingFlow({ onBgChange }: OnboardingFlowProps) {
             transition={{ duration: 0.4 }}
             style={{ position: 'absolute', inset: 0, zIndex: 1 }}
           >
-            <CompanionNaming onComplete={completeOnboarding} />
+            <CompanionNaming onComplete={() => completeOnboarding("VOICE_INPUT")} />
           </motion.div>
         )}
       </AnimatePresence>

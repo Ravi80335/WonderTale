@@ -37,7 +37,7 @@ interface Props {
 const FACT_WORD_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
 const LOUD_WORD_RE = /^([A-Z]{2,}|.*[!?]$)$/;
 
-const EMOTION_WORDS: Record<Exclude<WordEmotion, null>, Set<string>> = {
+const EMOTION_WORDS: Record<Exclude<WordEmotion, null | 'emphasis' | 'quoted'>, Set<string>> = {
   scary: new Set(["shadow", "dark", "deeper", "gasped", "giant", "gigantic", "trench"]),
   happy: new Set(["joyful", "playful", "laughed", "smile", "whispered"]),
   whisper: new Set(["whispered", "gently", "quietly", "softly"]),
@@ -49,6 +49,41 @@ const EMOTION_WORDS: Record<Exclude<WordEmotion, null>, Set<string>> = {
 
 function cleanWord(word: string): string {
   return word.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").toLowerCase();
+}
+
+type MarkType = 'emphasis' | 'quoted' | null;
+
+function parseWordsWithMarkers(text: string): Array<{ word: string; markType: MarkType }> {
+  const rawWords = text.split(/\s+/).filter(Boolean);
+  const result: Array<{ word: string; markType: MarkType }> = [];
+  let inStar = false;
+  let inQuote = false;
+
+  for (const raw of rawWords) {
+    let w = raw;
+
+    // Strip leading/trailing star markers
+    const openStar = w.startsWith('*');
+    if (openStar) w = w.replace(/^\*+/, '');
+    const closeStar = w.endsWith('*');
+    if (closeStar) w = w.replace(/\*+$/, '');
+    const starActive = inStar || openStar;
+    if (openStar) inStar = true;
+    if (closeStar) inStar = false;
+
+    // Strip leading/trailing double-quote markers
+    const openQuote = w.startsWith('"');
+    if (openQuote) w = w.replace(/^"/, '');
+    const closeQuote = w.endsWith('"');
+    if (closeQuote) w = w.replace(/"$/, '');
+    const quoteActive = inQuote || openQuote;
+    if (openQuote) inQuote = true;
+    if (closeQuote) inQuote = false;
+
+    const markType: MarkType = starActive ? 'emphasis' : quoteActive ? 'quoted' : null;
+    if (w) result.push({ word: w, markType });
+  }
+  return result;
 }
 
 function inferEmotion(word: string, prevWord: string | null): WordEmotion {
@@ -89,14 +124,14 @@ export default function StoryTextPanel({
   forceCursorVisible = false,
 }: Props) {
   const textScrollRef = useRef<HTMLDivElement | null>(null);
-  const words = currentSlideText.split(/\s+/).filter(Boolean);
-  const visibleWords = words.slice(0, typedCount);
-  const visibleWordsWithEmotion = visibleWords.map((word, i) => ({
+  const parsedWords = parseWordsWithMarkers(currentSlideText);
+  const visibleWords = parsedWords.slice(0, typedCount);
+  const visibleWordsWithEmotion = visibleWords.map(({ word, markType }, i) => ({
     word,
-    emotion: inferEmotion(word, i > 0 ? visibleWords[i - 1] : null),
+    emotion: (markType ?? inferEmotion(word, i > 0 ? visibleWords[i - 1].word : null)) as WordEmotion,
   }));
-  const isTyping = typedCount < words.length;
-  const isWaiting = isEmptyWaiting && words.length === 0;
+  const isTyping = typedCount < parsedWords.length;
+  const isWaiting = isEmptyWaiting && parsedWords.length === 0;
   const overlayOpen = showInterruption || showChoice;
   const showNavCarets = canNavigateSegments && !isTyping;
 
@@ -124,15 +159,14 @@ export default function StoryTextPanel({
         bottom: 0,
         left: 0,
         right: 0,
-        background:
-          !isWaiting || progressPct > 0 ? "linear-gradient(180deg, transparent 0%, rgba(15,5,35,0.88) 22%, rgba(15,5,35,0.97) 100%)" : "transparent",
+        background: !isWaiting || progressPct > 0 ? "linear-gradient(180deg, transparent 0%, rgba(15,5,35,0.88) 22%, rgba(15,5,35,0.97) 100%)" : "transparent",
         backdropFilter: "blur(3px)",
         WebkitBackdropFilter: "blur(3px)",
         zIndex: "var(--wt-z-text-panel)" as unknown as number,
         maxHeight: "60vh",
         paddingTop: 0,
-        paddingLeft: 16,
-        paddingRight: 16,
+        paddingLeft: 8,
+        paddingRight: 8,
         paddingBottom: "calc(88px + env(safe-area-inset-bottom))",
         display: "flex",
         flexDirection: "column",
@@ -144,7 +178,7 @@ export default function StoryTextPanel({
           marginTop: "auto",
           display: "flex",
           alignItems: "center",
-          gap: 16,
+          gap: 8,
         }}
       >
         {/* Overall story progress bar */}
@@ -229,7 +263,7 @@ export default function StoryTextPanel({
                   lineHeight: 1.72,
                   color: "var(--wt-text-primary)",
                   width: "min(100%, 340px)",
-                  maxWidth: 340,
+                  // maxWidth: 340,
                   margin: "0 auto",
                   paddingTop: 16,
                   paddingBottom: 0,

@@ -23,10 +23,18 @@ export default function StreamingWord({ text, emotion, index, instant = false }:
     return () => clearTimeout(t);
   }, [index, instant]);
 
+  const markStyle =
+    emotion === 'emphasis'
+      ? { fontWeight: 700, color: 'rgba(251,186,15,0.97)' }
+      : emotion === 'quoted'
+      ? { fontStyle: 'italic' as const, color: 'rgba(255,230,170,0.92)' }
+      : undefined;
+
   return (
     <span
-      className={emotion ? `wt-word-${emotion}` : undefined}
+      className={emotion && emotion !== 'emphasis' && emotion !== 'quoted' ? `wt-word-${emotion}` : undefined}
       style={{
+        ...markStyle,
         display: 'inline',
         opacity: visible ? 1 : 0,
         transform: visible ? 'scale(1)' : 'scale(0.92)',

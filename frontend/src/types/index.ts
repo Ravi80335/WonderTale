@@ -90,6 +90,8 @@ export type WordEmotion =
   | 'wonder'
   | 'fact'
   | 'action'
+  | 'emphasis'
+  | 'quoted'
   | null;
 
 export type AmbientScene =
@@ -219,6 +221,9 @@ export interface WsTextMessage {
 }
 export interface WsProfileMessage {
   type: "profile";
+  is_resume?: boolean;
+  /** Story topic for fresh sessions — backend uses it to skip the greeting loop. */
+  pending_topic?: string;
   profile: {
     name: string;
     age: number;
@@ -227,6 +232,16 @@ export interface WsProfileMessage {
   };
 }
 export type WsClientMessage = WsTextMessage | WsProfileMessage;
+
+// ─────────────────────────────────
+// Story Chapter / Slide Tracking
+// ─────────────────────────────────
+
+/** Marks the start of a story chapter in the flat slides array. */
+export interface ChapterData {
+  startSlideIdx: number;
+  illustrationUrl: string | null;
+}
 
 // ─────────────────────────────────
 // Story Session

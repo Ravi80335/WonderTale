@@ -212,9 +212,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     hasSentInitRef.current = true;
 
     const p = profileRef.current;
+    const topic = pendingTopicRef.current;
+    const resume = pendingResumeRef.current;
+
     sendProfile({
       type: "profile",
-      is_resume: !!pendingResumeRef.current,
+      is_resume: !!resume,
+      // For fresh (non-resume) sessions, pass the topic with the profile so the
+      // backend can inject a combined "brief greeting + immediate research" instruction
+      // into the live queue.  This collapses the 2-minute greeting→wait→research
+      // delay in audio mode into a single model turn.
+      pending_topic: (!resume && topic) ? topic : undefined,
       profile: {
         name: p.name,
         age: p.age,
@@ -235,8 +243,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     //
     // Replay continuation (always text mode): story_resume context is sent
     //   first to restore the chapter tracker, then STORY_CHOICE: {direction}.
-    const topic = pendingTopicRef.current;
-    const resume = pendingResumeRef.current;
     const t = setTimeout(() => {
       // If a resume context was queued (replay continuation), send it first
       // so the backend chapter tracker is restored before the choice text arrives.

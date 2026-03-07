@@ -38,7 +38,7 @@ from google.genai import types
 
 from core import RUN_CONFIG
 from core import audio_runner
-from db import get_db
+from db import get_db, crud
 from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
@@ -205,6 +205,53 @@ async def audio_mode_session(
                                 "Story resume context applied [story=%s chapters=%d segs=%d]",
                                 story_id_str, chapters_done, total_segs,
                             )
+
+                            # Fix 1: Unblock drain_loop immediately for continuation sessions.
+                            # Each new WebSocket connection resets story_ready_event to unset,
+                            # but for chapters_done >= 1 the drain gate was already open in the
+                            # previous session — accessibility_text/illustration messages must
+                            # flow through as soon as generate_story completes, without waiting
+                            # for the BIDI tool_result event (which arrives ~13 s late).
+                            if chapters_done >= 1:
+                                story_ready_event.set()
+
+                            # Fix 2: Re-inject research facts into the agent's context window.
+                            # After session resume + context-window compression the model may no
+                            # longer have the original research_topic result. Without these facts
+                            # it responds with excitement but cannot form a generate_story call.
+                            if story_id_str and chapters_done >= 1:
+                                try:
+                                    async with get_db() as res_db:
+                                        if res_db is not None:
+                                            story = await crud.get_story(res_db, uuid.UUID(story_id_str))
+                                            if story and story.research and story.research.facts:
+                                                facts_lines = "\n".join(
+                                                    f"- {f}" for f in story.research.facts
+                                                )
+                                                topic = story.research.topic or story.title
+                                                injection = (
+                                                    f"[SYSTEM CONTEXT — do not speak this aloud]\n"
+                                                    f"Resuming a story you already started. "
+                                                    f"Research topic: {topic}\n"
+                                                    f"Research facts you gathered earlier:\n"
+                                                    f"{facts_lines}\n"
+                                                    f"Use these SAME facts when calling "
+                                                    f"generate_story for the next chapter."
+                                                )
+                                                live_queue.send_content(
+                                                    types.Content(
+                                                        role="user",
+                                                        parts=[types.Part(text=injection)],
+                                                    )
+                                                )
+                                                logger.info(
+                                                    "Re-injected %d research facts for story=%s",
+                                                    len(story.research.facts), story_id_str[:8],
+                                                )
+                                except Exception as re_err:
+                                    logger.warning(
+                                        "Research re-injection failed (non-fatal): %s", re_err
+                                    )
                         except Exception as e:
                             logger.error("story_resume parse error: %s", e)
 

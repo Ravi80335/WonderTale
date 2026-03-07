@@ -22,7 +22,7 @@ interface AppContextValue {
 
   // Onboarding & Transitions
   isFirstLaunch: boolean;
-  completeOnboarding: () => void;
+  completeOnboarding: (target?: AppScreen) => void;
   triggerCurtain: boolean;
   curtainTarget: AppScreen | null;
   performCurtainTransition: (target: AppScreen, delayMs?: number) => void;
@@ -126,9 +126,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCurtainDelay(400);
   }, []);
 
-  const completeOnboarding = useCallback(() => {
+  const completeOnboarding = useCallback((target: AppScreen = "HOME") => {
     markOnboarded();
-    performCurtainTransition("HOME");
+    performCurtainTransition(target);
   }, [performCurtainTransition]);
 
   const updateStories = useCallback((stories: RecentStory[]) => {

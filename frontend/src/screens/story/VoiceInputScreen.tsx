@@ -19,6 +19,9 @@ import { useSession } from '../../context/SessionContext';
 import { useAudioCapture } from '../../hooks/useAudioCapture';
 import type { WordEmotion } from '../../types';
 import StreamingWord from '../../components/story/StreamingWord';
+import { fetchSuggestions } from "../../lib/suggestionsApi";
+import { pickRandomSuggestions } from "../home/constants";
+import type { Suggestion } from "../home/types";
 
 // Shared with StoryTransitionScreen — companion rests here before handoff
 export const TRANSITION_COMPANION_TOP_PCT = 0.28;
@@ -38,14 +41,14 @@ const IDEA_BUBBLES = [
 // ── Greeting typewriter: word-emotion helpers ─────────────────────────────────
 const GR_FACT_RE = /^(\d+([.,]\d+)?|three-quarters|half|percent|km|miles?|tons?|years?)$/i;
 const GR_LOUD_RE = /^([A-Z]{2,}|.*[!?]$)$/;
-const GR_EMO: Record<Exclude<WordEmotion, null>, Set<string>> = {
-  scary:   new Set(['shadow','dark','deeper','gasped','giant','gigantic']),
-  happy:   new Set(['joyful','playful','laughed','smile']),
-  whisper: new Set(['whispered','gently','quietly','softly']),
-  loud:    new Set(['boom','poof','wow']),
-  wonder:  new Set(['magical','magic','fairy','wonder','shimmering','glowing','sparkles','enchanting','marvelous']),
-  fact:    new Set(['ocean','earth','mount','everest','bioluminescence','blue','whale']),
-  action:  new Set(['jumped','swam','looked','discovered','floating','glided','twirled','conjure']),
+const GR_EMO: Record<Exclude<WordEmotion, null | "emphasis" | "quoted">, Set<string>> = {
+  scary: new Set(["shadow", "dark", "deeper", "gasped", "giant", "gigantic"]),
+  happy: new Set(["joyful", "playful", "laughed", "smile"]),
+  whisper: new Set(["whispered", "gently", "quietly", "softly"]),
+  loud: new Set(["boom", "poof", "wow"]),
+  wonder: new Set(["magical", "magic", "fairy", "wonder", "shimmering", "glowing", "sparkles", "enchanting", "marvelous"]),
+  fact: new Set(["ocean", "earth", "mount", "everest", "bioluminescence", "blue", "whale"]),
+  action: new Set(["jumped", "swam", "looked", "discovered", "floating", "glided", "twirled", "conjure"]),
 };
 function grClean(w: string) { return w.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '').toLowerCase(); }
 function grEmotion(word: string, prev: string | null): WordEmotion {
@@ -74,7 +77,7 @@ interface VoiceInputScreenProps {
 
 export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenProps) {
   const { currentStoryTopic } = useApp();
-  const { setMessageHandler, greeting, sendAudio, isConnected, sessionMode, isThinking } = useSession();
+  const { setMessageHandler, greeting, sendAudio, sendText, isConnected, sessionMode, isThinking } = useSession();
   const { amplitude, startCapture, stopCapture } = useAudioCapture();
   const launchModeRef = useRef<"audio" | "text">(currentStoryTopic ? "text" : "audio");
   const isAudioLaunch = launchModeRef.current === "audio";
@@ -87,6 +90,12 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
 
   // Limit-reached overlay state
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
+
+  // Suggestion cycling — 3 random picks, one shown at a time
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(() => pickRandomSuggestions(3));
+  const [suggIdx, setSuggIdx] = useState(0);
+  // Flips true when a tool_call arrives (story is being conjured)
+  const [isConjuring, setIsConjuring] = useState(false);
 
   // ── Auto-launch on mount ──────────────────────────────────────────────────
   const launchedRef = useRef(false);
@@ -101,6 +110,22 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Load 3 dynamic suggestions from the same API as HomeScreen
+  useEffect(() => {
+    fetchSuggestions()
+      .then((s) => {
+        if (s.length > 0) setSuggestions(s.slice(0, 3));
+      })
+      .catch(() => {});
+  }, []);
+
+  // Auto-cycle one suggestion at a time every 3.5 s (pauses when conjuring)
+  useEffect(() => {
+    if (isConjuring) return;
+    const t = setInterval(() => setSuggIdx((i) => (i + 1) % suggestions.length), 3500);
+    return () => clearInterval(t);
+  }, [isConjuring, suggestions.length]);
+
   // ── WS message handler ────────────────────────────────────────────────────
   useEffect(() => {
     agentTextRef.current = "";
@@ -113,6 +138,9 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         const sep = prev && !prev.endsWith(" ") && !msg.text.startsWith(" ") ? " " : "";
         agentTextRef.current += sep + msg.text;
         setAgentText(agentTextRef.current);
+      }
+      if (msg.type === "tool_call") {
+        setIsConjuring(true);
       }
       if (msg.type === "limit_reached") {
         setLimitMessage(msg.message);
@@ -258,7 +286,7 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
         transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         style={{
           position: "fixed",
-          top: `calc(${TRANSITION_COMPANION_TOP_PCT * 100}% - 100px)`,
+          top: `calc(${TRANSITION_COMPANION_TOP_PCT * 100}% - 148px)`,
           left: "50%",
           zIndex: 50,
           pointerEvents: "none",
@@ -352,84 +380,211 @@ export default function VoiceInputScreen({ onLaunch, onBack }: VoiceInputScreenP
             </motion.div>
           </div>
 
-          {/* Listening UI should appear only when session started from mic. */}
+          {/* Listening UI — audio launch only */}
           {isAudioLaunch && (
-            <>
-              {/* Spacer pushes mic to bottom */}
-              <div style={{ flex: 1 }} />
-
-              {/* Mic visualizer — amplitude-driven glow rings */}
-              <div style={{ position: "relative", width: 80, height: 80, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                {/* Outer ring — breathes with amplitude */}
+            <AnimatePresence mode="wait">
+              {isConjuring ? (
+                /* ── CONJURING STATE ─────────────────────────────────────── */
                 <motion.div
-                  animate={{
-                    scale: 1 + vizAmp * 0.9,
-                    opacity: 0.15 + vizAmp * 0.45,
-                  }}
-                  transition={{ duration: 0.07, ease: "linear" }}
+                  key="conjuring"
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.4, ease: "easeOut" }}
                   style={{
-                    position: "absolute",
-                    width: 96,
-                    height: 96,
-                    borderRadius: "50%",
-                    background: "rgba(255,209,102,0.25)",
-                    boxShadow: `0 0 ${12 + vizAmp * 32}px rgba(255,209,102,0.5)`,
-                  }}
-                />
-                {/* Mid ring */}
-                <motion.div
-                  animate={{
-                    scale: 1 + vizAmp * 0.5,
-                    opacity: 0.25 + vizAmp * 0.4,
-                  }}
-                  transition={{ duration: 0.07, ease: "linear" }}
-                  style={{
-                    position: "absolute",
-                    width: 84,
-                    height: 84,
-                    borderRadius: "50%",
-                    border: "1.5px solid rgba(255,209,102,0.4)",
-                  }}
-                />
-                {/* Mic core */}
-                <div
-                  style={{
-                    width: 72,
-                    height: 72,
-                    borderRadius: "50%",
-                    background: "var(--wt-accent-gold)",
-                    boxShadow: "var(--wt-glow-gold-active)",
+                    flex: 1,
                     display: "flex",
+                    flexDirection: "column",
                     alignItems: "center",
                     justifyContent: "center",
-                    position: "relative",
-                    zIndex: 1,
+                    gap: 20,
+                    flexShrink: 0,
                   }}
                 >
-                  <svg width="30" height="30" viewBox="0 0 24 24" fill="#1A1A2E">
-                    <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" />
-                  </svg>
-                </div>
-              </div>
+                  {/* Pulsating magic orb */}
+                  <div style={{ position: "relative", width: 100, height: 100, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    {[100, 80, 62].map((size, i) => (
+                      <motion.div
+                        key={size}
+                        animate={{ scale: [1, 1.18, 1], opacity: [0.18, 0.38, 0.18] }}
+                        transition={{ duration: 2 + i * 0.5, repeat: Infinity, ease: "easeInOut", delay: i * 0.3 }}
+                        style={{
+                          position: "absolute",
+                          width: size,
+                          height: size,
+                          borderRadius: "50%",
+                          background: i === 2 ? "radial-gradient(circle, rgba(139,159,212,0.55) 0%, rgba(88,86,168,0.3) 100%)" : "transparent",
+                          border: i < 2 ? `1.5px solid rgba(139,159,212,${0.25 - i * 0.08})` : "none",
+                          boxShadow: i === 2 ? "0 0 32px rgba(139,159,212,0.5), 0 0 64px rgba(88,86,168,0.3)" : "none",
+                        }}
+                      />
+                    ))}
+                    <motion.span
+                      animate={{ rotate: [0, 15, -15, 0], scale: [1, 1.15, 1] }}
+                      transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                      style={{ fontSize: 28, position: "relative", zIndex: 1, filter: "drop-shadow(0 0 8px rgba(139,159,212,0.8))" }}
+                    >
+                      ✨
+                    </motion.span>
+                  </div>
 
-              {/* Listening pulse */}
-              <motion.p
-                animate={{ opacity: [0.45, 0.85, 0.45] }}
-                transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-                style={{
-                  fontFamily: "var(--wt-font-primary)",
-                  fontSize: 14,
-                  fontWeight: 400,
-                  color: isThinking ? "var(--wt-accent-gold)" : "var(--wt-text-muted)",
-                  textAlign: "center",
-                  letterSpacing: "0.06em",
-                  margin: 0,
-                  flexShrink: 0,
-                }}
-              >
-                {isThinking ? "Thinking…" : "Listening…"}
-              </motion.p>
-            </>
+                  <motion.p
+                    animate={{ opacity: [0.6, 1, 0.6] }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                    style={{
+                      fontFamily: "var(--wt-font-primary)",
+                      fontSize: 15,
+                      fontWeight: 500,
+                      color: "rgba(180,170,220,0.9)",
+                      letterSpacing: "0.07em",
+                      margin: 0,
+                      textAlign: "center",
+                    }}
+                  >
+                    Conjuring your story…
+                  </motion.p>
+                </motion.div>
+              ) : (
+                /* ── LISTENING STATE ─────────────────────────────────────── */
+                <motion.div
+                  key="listening"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.3 }}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 10,
+                    width: "100%",
+                    flex: 1,
+                  }}
+                >
+                  {/* Spacer — pushes suggestion + mic cluster to bottom */}
+                  <div style={{ flex: 1 }} />
+
+                  {/* Single cycling suggestion — flies in/out, sits just above mic */}
+                  <div
+                    style={{
+                      height: 40,
+                      marginBottom: "32px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "100%",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <AnimatePresence mode="wait">
+                      {suggestions[suggIdx] && (
+                        <motion.button
+                          key={suggIdx}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.3, ease: "easeOut" }}
+                          whileHover={{ opacity: 1 }}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => {
+                            sendText(`Tell me a story about ${suggestions[suggIdx].topic}`);
+                            setIsConjuring(true);
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 7,
+                            background: "none",
+                            border: "none",
+                            padding: 0,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontFamily: "var(--wt-font-primary)",
+                              fontSize: 12,
+                              color: "rgba(139,159,212,0.55)",
+                              letterSpacing: "0.05em",
+                            }}
+                          >
+                            {["whisper", "try", "ask Spark about"][suggIdx % 3]}
+                          </span>
+                          <span
+                            style={{
+                              fontFamily: "var(--wt-font-primary)",
+                              fontSize: 18,
+                              color: "rgba(255,248,240,0.82)",
+                              borderBottom: "1px solid rgba(255,248,240,0.22)",
+                              paddingBottom: 1,
+                            }}
+                          >
+                            {suggestions[suggIdx].punchline}
+                          </span>
+                        </motion.button>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Mic visualizer */}
+                  <div style={{ position: "relative", width: 80, height: 80, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <motion.div
+                      animate={{ scale: 1 + vizAmp * 0.9, opacity: 0.15 + vizAmp * 0.45 }}
+                      transition={{ duration: 0.07, ease: "linear" }}
+                      style={{
+                        position: "absolute",
+                        width: 96,
+                        height: 96,
+                        borderRadius: "50%",
+                        background: "rgba(255,209,102,0.25)",
+                        boxShadow: `0 0 ${12 + vizAmp * 32}px rgba(255,209,102,0.5)`,
+                      }}
+                    />
+                    <motion.div
+                      animate={{ scale: 1 + vizAmp * 0.5, opacity: 0.25 + vizAmp * 0.4 }}
+                      transition={{ duration: 0.07, ease: "linear" }}
+                      style={{ position: "absolute", width: 84, height: 84, borderRadius: "50%", border: "1.5px solid rgba(255,209,102,0.4)" }}
+                    />
+                    <div
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: "50%",
+                        background: "var(--wt-accent-gold)",
+                        boxShadow: "var(--wt-glow-gold-active)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        position: "relative",
+                        zIndex: 1,
+                      }}
+                    >
+                      <svg width="30" height="30" viewBox="0 0 24 24" fill="#1A1A2E">
+                        <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Listening pulse */}
+                  <motion.p
+                    animate={{ opacity: [0.45, 0.85, 0.45] }}
+                    transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+                    style={{
+                      fontFamily: "var(--wt-font-primary)",
+                      fontSize: 14,
+                      fontWeight: 400,
+                      color: isThinking ? "var(--wt-accent-gold)" : "var(--wt-text-muted)",
+                      textAlign: "center",
+                      letterSpacing: "0.06em",
+                      margin: 0,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {isThinking ? "Thinking…" : "Listening…"}
+                  </motion.p>
+                </motion.div>
+              )}
+            </AnimatePresence>
           )}
         </motion.div>
       </div>

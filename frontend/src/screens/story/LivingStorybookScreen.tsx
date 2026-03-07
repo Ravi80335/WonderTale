@@ -25,8 +25,8 @@ import { useSession } from "../../context/SessionContext";
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
 import { useDiscoverCompanion } from "../../hooks/useDiscoverCompanion";
-import type { AmbientScene, WsServerMessage, QuizProgressEntry } from "../../types";
-import type { SubscriptionInfo } from "../../types/subscription";
+import type { AmbientScene, ChapterData, QuizProgressEntry } from "../../types";
+import { useStoryMessages } from "../../hooks/useStoryMessages";
 import { getQuizProgress, saveQuizAnswer } from "../../lib/quizApi";
 
 // How many words to advance per tick, and how many ms between ticks
@@ -34,11 +34,6 @@ const WORD_INTERVAL_MS = 120;
 // Pause between a slide finishing and the next slide starting (ms)
 const SLIDE_ADVANCE_DELAY_MS = 1800;
 const REPLAY_SLIDE_ADVANCE_DELAY_MS = 4200;
-
-interface ChapterData {
-  startSlideIdx: number;
-  illustrationUrl: string | null;
-}
 
 interface Props {
   topic: string;
@@ -192,9 +187,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   const [_imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
   const [discoverInvitation, setDiscoverInvitation] = useState(false);
   const [wandInvitation, setWandInvitation] = useState(false);
-  // Accumulates WonderTale's conversational turns for the Discover panel
-  const [transcriptions, setTranscriptions] = useState<string[]>([]);
-  const [lastTurnTranscription, setLastTurnTranscription] = useState("");
+  // transcriptions / lastTurnTranscription are owned by useStoryMessages below
   // Chapter transition waiting text (between previous chapter and first new segment)
   const [chapterTransitionText, setChapterTransitionText] = useState("");
   const [chapterTransitionTypedCount, setChapterTransitionTypedCount] = useState(0);
@@ -212,7 +205,6 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   storyDoneRef.current = storyDone;
   const showChapterTransitionTextRef = useRef(false);
   showChapterTransitionTextRef.current = showChapterTransitionText;
-  const currentTranscriptionRef = useRef("");
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
   const hasHydratedReplayRef = useRef(false);
@@ -269,7 +261,6 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     setShowChapterTransitionText(false);
     setChapterTransitionText("");
     setChapterTransitionTypedCount(0);
-    setLastTurnTranscription("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReplay, storySegments, storyChapters, storyIllustrations]);
 
@@ -299,216 +290,47 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   const { startCapture, stopCapture, amplitude: micAmplitude } = useAudioCapture();
 
   // ── WebSocket message handler ────────────────────────────────────────────────
+  // Extracted into useStoryMessages — owns transcription accumulation state.
 
-  const handleMessage = useCallback(
-    (msg: WsServerMessage) => {
-      switch (msg.type) {
-        case "thinking":
-        case "tool_call":
-          // Only show the crystal loader if content hasn't arrived yet.
-          // In Chapter 2+, ADK BIDI delivers tool_call ~13 s AFTER the tool
-          // completes, so segments are already animating when this fires.
-          // Avoid replacing "NARRATING" with "IMAGE_LOADING" mid-animation.
-          if (!hasContentRef.current) {
-            setImageLoading(true);
-            setStoryBookState("IMAGE_LOADING");
-          }
-          break;
-
-        case "tool_result":
-          setImageLoading(false);
-          break;
-
-        case "transcription": {
-          // Accumulate WonderTale's conversational turns for the Discover panel.
-          // The main story text comes via accessibility_text (structured side-channel).
-          // Transcription is NOT shown in the main panel — it duplicates accessibility_text.
-          const text = msg.text?.trim();
-          if (!text) break;
-          currentTranscriptionRef.current += (currentTranscriptionRef.current ? " " : "") + text;
-          if (showChapterTransitionTextRef.current) {
-            setChapterTransitionText((prev) => `${prev}${prev ? " " : ""}${text}`);
-          }
-          break;
-        }
-
-        case "turn_complete":
-          // Flush the accumulated conversational turn into the Discover list
-          if (currentTranscriptionRef.current) {
-            const captured = currentTranscriptionRef.current;
-            currentTranscriptionRef.current = "";
-            setLastTurnTranscription(captured);
-            setTranscriptions((prev) => [...prev, captured]);
-          }
-          // storyDone is triggered by the slide auto-advance effect, not here.
-          break;
-
-        case "interrupted":
-          stopAudio();
-          setStoryBookState("NARRATING");
-          break;
-
-        case "illustration": {
-          // SessionContext already updates currentIllustrationUrl in AppContext.
-          // Also store the URL in the most recently started chapter so swipe
-          // navigation can restore the right image when the user browses back.
-          const ilUrl = msg.url ?? (msg.data ? msg.data : null);
-          if (ilUrl) {
-            setChapters((prev) => {
-              const updated = [...prev];
-              const idx = updated.length - 1; // latest chapter
-              updated[idx] = { ...updated[idx], illustrationUrl: ilUrl };
-              chaptersRef.current = updated;
-              return updated;
-            });
-          }
-          setImageLoading(false);
-          break;
-        }
-
-        case "accessibility_text": {
-          // Each segment becomes a new slide. Words are typed in the interval below.
-          const text = msg.text ?? "";
-          if (!text) break;
-          setShowChapterTransitionText(false);
-          setChapterTransitionText("");
-          setChapterTransitionTypedCount(0);
-
-          // ── Audio mode: verbal story-choice continuation ───────────────────
-          // In audio mode, the child may speak their branch choice rather than
-          // tapping a card. When this happens handleSelectChoice never fires,
-          // so the frontend stays paused inside InterruptionOverlay while the
-          // backend calls generate_story and pushes Chapter 2 segments.
-          //
-          // The ADK BIDI stream also delivers the tool_call/tool_result events
-          // ~13 s AFTER the tool completes, so we cannot rely on those to close
-          // the overlay. Instead, detect the new chapter here: when the first
-          // accessibility_text segment for a new chapter arrives while the
-          // InterruptionOverlay is still open, auto-transition to the chapter
-          // exactly as handleSelectChoice would — using the current slides length
-          // as the boundary (this segment is about to become slides[nextStart]).
-          if (!isReplay && isPausedRef.current && showInterruptionRef.current) {
-            const nextStart = slidesRef.current.length;
-            savedLatestSlideIdxRef.current = nextStart;
-            const newChapter: ChapterData = { startSlideIdx: nextStart, illustrationUrl: null };
-            const newChapters = [...chaptersRef.current, newChapter];
-            chaptersRef.current = newChapters;
-            const nextChapterIdx = newChapters.length - 1;
-            currentChapterIdxRef.current = nextChapterIdx;
-            setChapters(newChapters);
-            setCurrentChapterIdx(nextChapterIdx);
-            currentSlideIdxRef.current = nextStart;
-            setCurrentSlideIdx(nextStart);
-            setTypedCount(0);
-            hasContentRef.current = false;
-            setStoryDone(false);
-            setShowEndButton(false);
-            setIsPaused(false);
-            setShowInterruption(false);
-            setShowChoice(false);
-            setShowChapterTransitionText(true);
-            setChapterTransitionText("");
-            setChapterTransitionTypedCount(0);
-            setStorySegments([]);
-            setStoryChoices(null);
-            setCurrentResearchFact(null);
-            setTranscriptions([]);
-            setLastTurnTranscription("");
-            currentTranscriptionRef.current = "";
-          } else if (!isReplay && storyDoneRef.current) {
-            // Verbal continuation without the InterruptionOverlay (no Wand tap).
-            // The model called generate_story in response to the child's spoken choice
-            // and new chapter content is arriving. Transition the chapter exactly as
-            // handleSelectChoice would, but without closing overlays (already closed).
-            const nextStart = slidesRef.current.length;
-            savedLatestSlideIdxRef.current = nextStart;
-            const newChapter: ChapterData = { startSlideIdx: nextStart, illustrationUrl: null };
-            const newChapters = [...chaptersRef.current, newChapter];
-            chaptersRef.current = newChapters;
-            const nextChapterIdx = newChapters.length - 1;
-            currentChapterIdxRef.current = nextChapterIdx;
-            setChapters(newChapters);
-            setCurrentChapterIdx(nextChapterIdx);
-            currentSlideIdxRef.current = nextStart;
-            setCurrentSlideIdx(nextStart);
-            setTypedCount(0);
-            hasContentRef.current = false;
-            setStoryDone(false);
-            setShowEndButton(false);
-            setShowChapterTransitionText(true);
-            setChapterTransitionText("");
-            setChapterTransitionTypedCount(0);
-            setStorySegments([]);
-            setStoryChoices(null);
-            setCurrentResearchFact(null);
-            setTranscriptions([]);
-            setLastTurnTranscription("");
-            currentTranscriptionRef.current = "";
-          }
-
-          if (!hasContentRef.current) onFirstContent?.();
-          slidesRef.current = [...slidesRef.current, text];
-          setSlides((prev) => [...prev, text]);
-          hasContentRef.current = true;
-          setStoryBookState("NARRATING");
-          setImageLoading(false);
-          // Accumulate all segments for the Discover panel
-          setStorySegments((prev) => [...prev, text]);
-          // First segment also seeds the quick research fact
-          if (!currentResearchFact) {
-            setCurrentResearchFact(text);
-          }
-          break;
-        }
-
-        case "story_choices":
-          // Store AI choices — they surface through the Wand overlay, not automatically
-          setStoryChoices(msg.choices);
-          break;
-
-        case "quiz_data":
-          // Append new questions from each chapter — use ref to avoid stale closure
-          setQuizQuestions(quizQuestionsRef.current ? [...quizQuestionsRef.current, ...msg.questions] : msg.questions);
-          break;
-
-        case "subscription_info":
-          handleSubscriptionUpdate(msg as unknown as SubscriptionInfo);
-          break;
-
-        case "subscription_expired":
-          // Story session is still alive; UI can surface an upgrade prompt
-          console.warn("[WonderTale] Subscription expired during session");
-          break;
-
-        case "story_id":
-          // Backend sends the canonical story UUID for a live session
-          setActiveStoryRouteId(msg.story_id);
-          break;
-
-        case "limit_reached":
-          console.warn("[WonderTale] Limit reached:", msg.limit_type, msg.message);
-          setImageLoading(false);
-          break;
-
-        case "error":
-          console.error("[WonderTale WS Error]", msg.message);
-          setImageLoading(false);
-          break;
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      stopAudio,
+  const { handleMessage, transcriptions, lastTurnTranscription, clearTranscriptions } =
+    useStoryMessages({
+      slidesRef,
+      chaptersRef,
+      currentSlideIdxRef,
+      currentChapterIdxRef,
+      hasContentRef,
+      isPausedRef,
+      showInterruptionRef,
+      storyDoneRef,
+      showChapterTransitionTextRef,
+      savedLatestSlideIdxRef,
+      setSlides,
+      setCurrentSlideIdx,
+      setCurrentChapterIdx,
+      setTypedCount,
+      setChapters,
+      setIsPaused,
+      setShowInterruption,
+      setShowChoice,
+      setStoryDone,
+      setShowEndButton,
+      setImageLoading,
+      setChapterTransitionText,
+      setChapterTransitionTypedCount,
+      setShowChapterTransitionText,
+      isReplay,
+      currentResearchFact,
+      quizQuestions,
       setStoryBookState,
       setCurrentResearchFact,
       setStorySegments,
       setStoryChoices,
       setQuizQuestions,
-      setCurrentIllustrationUrl,
-      currentResearchFact,
+      setActiveStoryRouteId,
+      stopAudio,
       handleSubscriptionUpdate,
-    ],
-  );
+      onFirstContent,
+    });
 
   // ── Register message handler — flush buffered events from transition screen ──
 
@@ -668,9 +490,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
       setStorySegments([]);
       setStoryChoices(null);
       setCurrentResearchFact(null);
-      setTranscriptions([]);
-      setLastTurnTranscription("");
-      currentTranscriptionRef.current = "";
+      clearTranscriptions();
 
       const direction = choice.story_direction || choice.description || choice.label;
 

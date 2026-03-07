@@ -150,9 +150,14 @@ async def generate_and_queue_illustration(
     total_segments: int,
     user_id: str | None,
     story_id: str | None,
+    artistic_prompt: str | None = None,
 ) -> None:
     """
     Generate an illustration for a story segment and push it to the media queue.
+
+    When `artistic_prompt` is provided (from the Prompt Architect Agent) it is
+    used directly — _build_image_prompt() is skipped. This allows the caller to
+    pass a rich multi-segment prompt instead of a single-segment snippet.
 
     When MOCK_IMAGES=true, returns a colourful solid-colour PNG immediately
     without calling the Gemini API (useful for local dev / CI).
@@ -169,7 +174,7 @@ async def generate_and_queue_illustration(
         from google import genai
         from google.genai import types
 
-        prompt = _build_image_prompt(topic, child_name, segment_text, segment_index)
+        prompt = artistic_prompt if artistic_prompt else _build_image_prompt(topic, child_name, segment_text, segment_index)
         print(f"[Illustrator] 🖼️  Generating image for segment {segment_index + 1}/{total_segments}")
 
         client = genai.Client(api_key=GOOGLE_API_KEY)
