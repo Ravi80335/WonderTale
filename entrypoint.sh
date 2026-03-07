@@ -4,8 +4,17 @@
 # 2. Start Uvicorn bound to $PORT (Cloud Run injects this, default 8080)
 set -e
 
-echo "[entrypoint] Running database migrations..."
-alembic upgrade head
+if [ "${RUN_DB_MIGRATIONS:-true}" = "true" ]; then
+    echo "[entrypoint] Running database migrations..."
+    alembic upgrade head
+else
+    echo "[entrypoint] Skipping database migrations (RUN_DB_MIGRATIONS=false)."
+fi
+
+if [ "${EXIT_AFTER_MIGRATIONS:-false}" = "true" ]; then
+    echo "[entrypoint] EXIT_AFTER_MIGRATIONS=true, stopping after migrations."
+    exit 0
+fi
 
 echo "[entrypoint] Starting WonderTale API on port ${PORT:-8080}..."
 exec uvicorn main:app \
