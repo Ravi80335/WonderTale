@@ -74,6 +74,7 @@ async def run_async_migrations() -> None:
     # Override sqlalchemy.url with the environment variable if present
     db_url = os.getenv("DATABASE_URL")
     if db_url:
+        db_url = db_url.replace("%", "%%") # added because of error in deploy script
         config.set_main_option("sqlalchemy.url", db_url)
 
     connectable = async_engine_from_config(

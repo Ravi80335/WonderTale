@@ -5,8 +5,6 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path (Split-Path $scriptDir -Parent) "common.ps1")
 
 Require-Command gcloud
-Require-Command firebase
-Require-Command npm
 
 $config = Load-InfraConfig -ScriptDirectory $scriptDir
 
@@ -43,27 +41,25 @@ Publish-BaseSecrets -Config $config -DatabaseUrl $databaseUrl -DatabasePassword 
 $image = Build-BackendImage -Config $config
 $secretBindings = Get-SecretBindings
 
+$envVars = "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=true"
+
 Write-Step "Deploying dev Cloud Run backend"
-gcloud run deploy $config.BackendServiceName `
-    --image $image `
-    --region $config.Region `
-    --project $config.ProjectId `
-    --service-account $serviceAccountEmail `
-    --allow-unauthenticated `
-    --cpu 1 `
-    --memory 1Gi `
-    --concurrency 10 `
-    --min-instances 1 `
-    --max-instances 2 `
-    --timeout 900 `
-    --add-cloudsql-instances $instanceConnectionName `
-    --set-env-vars "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=true" `
-    --update-secrets $secretBindings | Out-Null
+Deploy-CloudRunService `
+    -Config $config `
+    -ServiceName $config.BackendServiceName `
+    -Image $image `
+    -ServiceAccountEmail $serviceAccountEmail `
+    -InstanceConnectionName $instanceConnectionName `
+    -EnvVars $envVars `
+    -SecretBindings $secretBindings `
+    -Cpu 1 `
+    -Memory "1Gi" `
+    -Concurrency 10 `
+    -MinInstances 1 `
+    -MaxInstances 2
 
 $serviceUrl = Get-CloudRunServiceUrl -Config $config
-Deploy-Frontend -Config $config -ApiUrl $serviceUrl
 
 Write-Host ""
 Write-Host "Dev deployment complete."
-Write-Host "Backend:  $serviceUrl"
-Write-Host "Frontend: https://$($config.FirebaseHostingSiteId).web.app"
+Write-Host "Backend: $serviceUrl"

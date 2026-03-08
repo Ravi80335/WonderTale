@@ -8,18 +8,10 @@ Make sure these commands work in PowerShell:
 
 ```powershell
 gcloud version
-firebase --version
-npm --version
 ```
 
-If one is missing, install it first:
-
-- Google Cloud CLI:
-  https://cloud.google.com/sdk/docs/install
-- Firebase CLI:
-  https://firebase.google.com/docs/cli
-- Node.js / npm:
-  https://nodejs.org/
+If missing, install the Google Cloud CLI:
+https://cloud.google.com/sdk/docs/install
 
 ## 2. Log in to Google Cloud
 
@@ -93,70 +85,26 @@ gcloud services enable `
   run.googleapis.com `
   sqladmin.googleapis.com `
   secretmanager.googleapis.com `
-  firebase.googleapis.com `
-  firebasehosting.googleapis.com `
   --project YOUR_PROJECT_ID
 ```
 
-## 6. Log in to Firebase
+## 6. Confirm Cloud Build Access
 
-Trigger Firebase browser login:
-
-```powershell
-firebase login
-```
-
-Confirm the current Firebase login:
+The scripts use Cloud Build (not local Docker) to build the backend container. Verify the API is enabled:
 
 ```powershell
-firebase login:list
+gcloud services list --enabled --filter="name:cloudbuild.googleapis.com" --project YOUR_PROJECT_ID
 ```
 
-## 7. Make Sure Firebase Uses the Same Project
-
-List Firebase projects visible to your account:
+If it returns nothing, enable it:
 
 ```powershell
-firebase projects:list
+gcloud services enable cloudbuild.googleapis.com --project YOUR_PROJECT_ID
 ```
 
-If your Google Cloud project already has Firebase enabled, set this in `infra/config.ps1`:
+The deploy scripts will create the Artifact Registry repository and build the image automatically.
 
-```powershell
-$FirebaseProjectId = "YOUR_PROJECT_ID"
-```
-
-If Firebase has not been added to that Google Cloud project yet, add it in the Firebase console:
-
-- https://console.firebase.google.com/
-
-Then confirm the project appears in:
-
-```powershell
-firebase projects:list
-```
-
-## 8. Optional: Initialize Firebase Metadata Locally
-
-This repo already includes [firebase.json](/p:/Devpost/GeminiLive/WonderTale/firebase.json#L1), so you do not need a full `firebase init`.
-
-If you want a local Firebase project alias for convenience, run:
-
-```powershell
-firebase use --add
-```
-
-## 9. Confirm Cloud Build Access
-
-The scripts use Cloud Build, not local Docker, to build the backend container. Test access with:
-
-```powershell
-gcloud builds submit --tag us-central1-docker.pkg.dev/YOUR_PROJECT_ID/test/test:smoke .
-```
-
-You can skip this smoke test if you want; the deploy scripts will build the image during deployment anyway.
-
-## 10. Create the Infra Config File
+## 7. Create the Infra Config File
 
 Copy the template:
 
@@ -170,7 +118,7 @@ Then edit:
 notepad .\infra\config.ps1
 ```
 
-## 11. Export Required Secrets and Runtime Values
+## 8. Export Required Secrets and Runtime Values
 
 Set these environment variables before running either deploy script:
 

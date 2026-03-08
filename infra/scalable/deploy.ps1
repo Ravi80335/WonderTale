@@ -5,8 +5,6 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path (Split-Path $scriptDir -Parent) "common.ps1")
 
 Require-Command gcloud
-Require-Command firebase
-Require-Command npm
 
 $config = Load-InfraConfig -ScriptDirectory $scriptDir
 
@@ -46,48 +44,44 @@ Publish-BaseSecrets -Config $config -DatabaseUrl $databaseUrl -DatabasePassword 
 $image = Build-BackendImage -Config $config
 $secretBindings = Get-SecretBindings
 
+$migrationEnvVars = "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=true,EXIT_AFTER_MIGRATIONS=true"
+
 Write-Step "Deploying migration job"
-gcloud run jobs deploy $config.MigrationJobName `
-    --image $image `
-    --region $config.Region `
-    --project $config.ProjectId `
-    --service-account $serviceAccountEmail `
-    --cpu 1 `
-    --memory 1Gi `
-    --task-timeout 1800 `
-    --max-retries 1 `
-    --tasks 1 `
-    --add-cloudsql-instances $instanceConnectionName `
-    --set-env-vars "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=true,EXIT_AFTER_MIGRATIONS=true" `
-    --update-secrets $secretBindings | Out-Null
+Deploy-CloudRunJob `
+    -Config $config `
+    -JobName $config.MigrationJobName `
+    -Image $image `
+    -ServiceAccountEmail $serviceAccountEmail `
+    -InstanceConnectionName $instanceConnectionName `
+    -EnvVars $migrationEnvVars `
+    -SecretBindings $secretBindings
 
 Write-Step "Running database migrations once via Cloud Run Job"
 gcloud run jobs execute $config.MigrationJobName `
     --region $config.Region `
     --project $config.ProjectId `
-    --wait | Out-Null
+    --wait
+Assert-GcloudSuccess "gcloud run jobs execute"
+
+$serviceEnvVars = "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=false"
 
 Write-Step "Deploying scalable Cloud Run backend"
-gcloud run deploy $config.BackendServiceName `
-    --image $image `
-    --region $config.Region `
-    --project $config.ProjectId `
-    --service-account $serviceAccountEmail `
-    --allow-unauthenticated `
-    --cpu 2 `
-    --memory 2Gi `
-    --concurrency 50 `
-    --min-instances 1 `
-    --max-instances 20 `
-    --timeout 900 `
-    --add-cloudsql-instances $instanceConnectionName `
-    --set-env-vars "AUDIO_MODE=$($config.AudioMode),IMAGE_MODEL=$($config.ImageModel),LOG_LEVEL=$($config.LogLevel),MOCK_IMAGES=$($config.MockImages),R2_BUCKET_NAME=$($config.R2BucketName),RUN_DB_MIGRATIONS=false" `
-    --update-secrets $secretBindings | Out-Null
+Deploy-CloudRunService `
+    -Config $config `
+    -ServiceName $config.BackendServiceName `
+    -Image $image `
+    -ServiceAccountEmail $serviceAccountEmail `
+    -InstanceConnectionName $instanceConnectionName `
+    -EnvVars $serviceEnvVars `
+    -SecretBindings $secretBindings `
+    -Cpu 2 `
+    -Memory "2Gi" `
+    -Concurrency 50 `
+    -MinInstances 1 `
+    -MaxInstances 20
 
 $serviceUrl = Get-CloudRunServiceUrl -Config $config
-Deploy-Frontend -Config $config -ApiUrl $serviceUrl
 
 Write-Host ""
 Write-Host "Scalable deployment complete."
-Write-Host "Backend:  $serviceUrl"
-Write-Host "Frontend: https://$($config.FirebaseHostingSiteId).web.app"
+Write-Host "Backend: $serviceUrl"
