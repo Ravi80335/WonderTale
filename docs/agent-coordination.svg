@@ -1,0 +1,283 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 920" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#00000018"/>
+    </filter>
+    <filter id="glow" x="-8%" y="-8%" width="116%" height="116%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#a78bfa50"/>
+    </filter>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#fefce8"/>
+      <stop offset="40%" stop-color="#fdf4ff"/>
+      <stop offset="100%" stop-color="#f0f9ff"/>
+    </linearGradient>
+    <marker id="arrowDown" markerWidth="10" markerHeight="8" refX="5" refY="8" orient="auto">
+      <polygon points="0 0, 10 0, 5 8" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrowRight" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrowDownOrange" markerWidth="10" markerHeight="8" refX="5" refY="8" orient="auto">
+      <polygon points="0 0, 10 0, 5 8" fill="#ea580c"/>
+    </marker>
+    <marker id="arrowLoop" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1100" height="920" rx="16" fill="url(#bgGrad)"/>
+
+  <!-- Title -->
+  <text x="550" y="38" text-anchor="middle" font-size="22" font-weight="700" fill="#4c1d95">WonderTale — Multimodal Agent Coordination</text>
+  <text x="550" y="58" text-anchor="middle" font-size="12" fill="#7c3aed">How agents coordinate to produce text + images + audio + interactive elements in one fluid stream</text>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PHASE 1: SEQUENTIAL PIPELINE                                    -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Phase label -->
+  <rect x="30" y="80" width="180" height="28" rx="14" fill="#7c3aed" fill-opacity="0.15"/>
+  <text x="120" y="99" text-anchor="middle" font-size="12" font-weight="700" fill="#5b21b6">PHASE 1 — Sequential</text>
+
+  <!-- Step 1: Child speaks -->
+  <g filter="url(#shadow)">
+    <rect x="350" y="78" width="400" height="55" rx="14" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+    <text x="380" y="104" font-size="22">🎤</text>
+    <text x="410" y="104" font-size="14" font-weight="700" fill="#92400e">Child speaks a topic</text>
+    <text x="410" y="122" font-size="11" fill="#b45309">"Tell me about volcanoes!"</text>
+  </g>
+
+  <!-- Arrow down -->
+  <line x1="550" y1="133" x2="550" y2="152" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrowDown)"/>
+
+  <!-- Step 2: Orchestrator excitement -->
+  <g filter="url(#shadow)">
+    <rect x="350" y="158" width="400" height="55" rx="14" fill="#ede9fe" stroke="#8b5cf6" stroke-width="2" filter="url(#glow)"/>
+    <text x="380" y="184" font-size="22">🎭</text>
+    <text x="410" y="184" font-size="14" font-weight="700" fill="#4c1d95">Orchestrator Agent</text>
+    <text x="410" y="202" font-size="11" fill="#6d28d9">Gemini Live — speaks excitement + calls research_topic</text>
+  </g>
+  <text x="770" y="190" font-size="10" fill="#7c3aed" font-style="italic">Aoede voice, BIDI streaming</text>
+
+  <!-- Arrow down -->
+  <line x1="550" y1="213" x2="550" y2="232" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrowDown)"/>
+
+  <!-- Step 3: Research Agent -->
+  <g filter="url(#shadow)">
+    <rect x="350" y="238" width="400" height="62" rx="14" fill="#dbeafe" stroke="#3b82f6" stroke-width="2"/>
+    <text x="380" y="266" font-size="22">🔍</text>
+    <text x="410" y="264" font-size="14" font-weight="700" fill="#1e3a8a">Research Agent</text>
+    <text x="410" y="282" font-size="11" fill="#2563eb">Gemini Flash + Google Search → verified real-world facts</text>
+    <text x="410" y="295" font-size="10" fill="#3b82f6">Temperature 0.3 — factual accuracy prioritized</text>
+  </g>
+  <!-- Google Search callout -->
+  <g filter="url(#shadow)">
+    <rect x="790" y="243" width="140" height="38" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="860" y="262" text-anchor="middle" font-size="12" font-weight="600" fill="#9a3412">🌐 Google Search</text>
+    <text x="860" y="276" text-anchor="middle" font-size="9" fill="#ea580c">Fact grounding</text>
+  </g>
+  <line x1="750" y1="262" x2="790" y2="262" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrowRight)"/>
+
+  <!-- Arrow down -->
+  <line x1="550" y1="300" x2="550" y2="319" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrowDown)"/>
+
+  <!-- Step 4: Story Architect -->
+  <g filter="url(#shadow)">
+    <rect x="350" y="325" width="400" height="62" rx="14" fill="#fce7f3" stroke="#ec4899" stroke-width="2"/>
+    <text x="380" y="353" font-size="22">📖</text>
+    <text x="410" y="351" font-size="14" font-weight="700" fill="#831843">Story Architect Agent</text>
+    <text x="410" y="369" font-size="11" fill="#be185d">Gemini Flash → personalized adventure (child = hero)</text>
+    <text x="410" y="382" font-size="10" fill="#db2777">Temperature 0.9 — creative storytelling</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- FORK POINT                                                      -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Arrow down to fork -->
+  <line x1="550" y1="387" x2="550" y2="418" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrowDown)"/>
+
+  <!-- Fork diamond -->
+  <polygon points="550,420 575,440 550,460 525,440" fill="#7c3aed" stroke="#5b21b6" stroke-width="1.5"/>
+  <text x="550" y="445" text-anchor="middle" font-size="12" font-weight="700" fill="white">⚡</text>
+
+  <!-- Phase 2 label -->
+  <rect x="30" y="426" width="200" height="28" rx="14" fill="#f59e0b" fill-opacity="0.15"/>
+  <text x="130" y="445" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">PHASE 2 — Parallel Fork</text>
+
+  <!-- Fork lines going to 4 lanes -->
+  <line x1="525" y1="440" x2="130" y2="490" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowDown)"/>
+  <line x1="540" y1="460" x2="370" y2="490" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowDown)"/>
+  <line x1="560" y1="460" x2="620" y2="490" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowDown)"/>
+  <line x1="575" y1="440" x2="880" y2="490" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowDown)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- LANE 1: Audio Stream (BIDI)                                     -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="30" y="498" width="210" height="230" rx="14" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+    <rect x="30" y="498" width="210" height="32" rx="14" fill="#f59e0b"/>
+    <rect x="30" y="514" width="210" height="16" fill="#f59e0b"/>
+    <text x="135" y="519" text-anchor="middle" font-size="13" font-weight="700" fill="white">🔊 Audio Stream</text>
+    <text x="135" y="550" text-anchor="middle" font-size="11" fill="#92400e" font-weight="600">BIDI channel (primary)</text>
+
+    <rect x="45" y="565" width="180" height="40" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1"/>
+    <text x="135" y="584" text-anchor="middle" font-size="11" font-weight="600" fill="#78350f">Narrate story summary</text>
+    <text x="135" y="598" text-anchor="middle" font-size="9" fill="#92400e">Character voices, drama</text>
+
+    <rect x="45" y="615" width="180" height="40" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1"/>
+    <text x="135" y="634" text-anchor="middle" font-size="11" font-weight="600" fill="#78350f">Wonder question</text>
+    <text x="135" y="648" text-anchor="middle" font-size="9" fill="#92400e">"What happens next?"</text>
+
+    <rect x="45" y="665" width="180" height="40" rx="8" fill="#fffbeb" stroke="#fbbf24" stroke-width="1"/>
+    <text x="135" y="684" text-anchor="middle" font-size="11" font-weight="600" fill="#78350f">PCM 24kHz → Speaker</text>
+    <text x="135" y="698" text-anchor="middle" font-size="9" fill="#92400e">+ output transcription</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- LANE 2: Visual Stream (side-channel)                            -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="260" y="498" width="230" height="230" rx="14" fill="#fce7f3" stroke="#ec4899" stroke-width="2"/>
+    <rect x="260" y="498" width="230" height="32" rx="14" fill="#ec4899"/>
+    <rect x="260" y="514" width="230" height="16" fill="#ec4899"/>
+    <text x="375" y="519" text-anchor="middle" font-size="13" font-weight="700" fill="white">🎨 Visual Stream</text>
+    <text x="375" y="550" text-anchor="middle" font-size="11" fill="#831843" font-weight="600">Side-channel (media queue)</text>
+
+    <rect x="275" y="565" width="200" height="36" rx="8" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1"/>
+    <text x="375" y="584" text-anchor="middle" font-size="11" font-weight="600" fill="#831843">Prompt Architect Agent</text>
+    <text x="375" y="596" text-anchor="middle" font-size="9" fill="#be185d">Gemini Flash → art prompt</text>
+
+    <!-- Arrow -->
+    <line x1="375" y1="601" x2="375" y2="614" stroke="#ec4899" stroke-width="1.5" marker-end="url(#arrowDown)"/>
+
+    <rect x="275" y="617" width="200" height="36" rx="8" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1"/>
+    <text x="375" y="636" text-anchor="middle" font-size="11" font-weight="600" fill="#831843">Gemini Image Generation</text>
+    <text x="375" y="648" text-anchor="middle" font-size="9" fill="#be185d">gemini-2.5-flash-image</text>
+
+    <!-- Arrow -->
+    <line x1="375" y1="653" x2="375" y2="666" stroke="#ec4899" stroke-width="1.5" marker-end="url(#arrowDown)"/>
+
+    <rect x="275" y="669" width="200" height="36" rx="8" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1"/>
+    <text x="375" y="688" text-anchor="middle" font-size="11" font-weight="600" fill="#831843">Upload to R2 + Push</text>
+    <text x="375" y="700" text-anchor="middle" font-size="9" fill="#be185d">illustration → Canvas</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- LANE 3: Text Stream (side-channel)                              -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="510" y="498" width="220" height="230" rx="14" fill="#dbeafe" stroke="#3b82f6" stroke-width="2"/>
+    <rect x="510" y="498" width="220" height="32" rx="14" fill="#3b82f6"/>
+    <rect x="510" y="514" width="220" height="16" fill="#3b82f6"/>
+    <text x="620" y="519" text-anchor="middle" font-size="13" font-weight="700" fill="white">📝 Text Stream</text>
+    <text x="620" y="550" text-anchor="middle" font-size="11" fill="#1e3a8a" font-weight="600">Side-channel (media queue)</text>
+
+    <rect x="525" y="565" width="190" height="50" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
+    <text x="620" y="584" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">Accessibility Text</text>
+    <text x="620" y="598" text-anchor="middle" font-size="9" fill="#2563eb">50ms stagger per paragraph</text>
+    <text x="620" y="610" text-anchor="middle" font-size="9" fill="#2563eb">Word-by-word reveal</text>
+
+    <rect x="525" y="625" width="190" height="40" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
+    <text x="620" y="644" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">Dyslexia Mode</text>
+    <text x="620" y="658" text-anchor="middle" font-size="9" fill="#2563eb">OpenDyslexic + spacing</text>
+
+    <rect x="525" y="675" width="190" height="40" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
+    <text x="620" y="694" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">ADHD Pacing</text>
+    <text x="620" y="708" text-anchor="middle" font-size="9" fill="#2563eb">Short segments + progress</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- LANE 4: Interactive Stream (side-channel)                       -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="750" y="498" width="230" height="230" rx="14" fill="#d1fae5" stroke="#059669" stroke-width="2"/>
+    <rect x="750" y="498" width="230" height="32" rx="14" fill="#059669"/>
+    <rect x="750" y="514" width="230" height="16" fill="#059669"/>
+    <text x="865" y="519" text-anchor="middle" font-size="13" font-weight="700" fill="white">✨ Interactive Stream</text>
+    <text x="865" y="550" text-anchor="middle" font-size="11" fill="#065f46" font-weight="600">Side-channel (delayed)</text>
+
+    <rect x="765" y="565" width="200" height="50" rx="8" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+    <text x="865" y="580" text-anchor="middle" font-size="9" fill="#059669" font-weight="600">⏱ 3-second delay</text>
+    <text x="865" y="596" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Choices Agent</text>
+    <text x="865" y="610" text-anchor="middle" font-size="9" fill="#059669">2 narrative branches</text>
+
+    <rect x="765" y="625" width="200" height="50" rx="8" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+    <text x="865" y="640" text-anchor="middle" font-size="9" fill="#059669" font-weight="600">⏱ 6-second delay</text>
+    <text x="865" y="656" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Quiz Agent</text>
+    <text x="865" y="670" text-anchor="middle" font-size="9" fill="#059669">2-3 comprehension Qs</text>
+
+    <rect x="765" y="685" width="200" height="32" rx="8" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+    <text x="865" y="706" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Push to media queue</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- CONVERGENCE: All streams → Child                                -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Merge lines from all 4 lanes -->
+  <line x1="135" y1="728" x2="135" y2="760" stroke="#7c3aed" stroke-width="1.5"/>
+  <line x1="375" y1="728" x2="375" y2="760" stroke="#7c3aed" stroke-width="1.5"/>
+  <line x1="620" y1="728" x2="620" y2="760" stroke="#7c3aed" stroke-width="1.5"/>
+  <line x1="865" y1="728" x2="865" y2="760" stroke="#7c3aed" stroke-width="1.5"/>
+
+  <!-- Horizontal merge bar -->
+  <line x1="135" y1="760" x2="865" y2="760" stroke="#7c3aed" stroke-width="2.5"/>
+  <line x1="500" y1="760" x2="500" y2="780" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrowDown)"/>
+
+  <!-- Unified experience box -->
+  <g filter="url(#shadow)">
+    <rect x="310" y="786" width="380" height="50" rx="14" fill="#ede9fe" stroke="#7c3aed" stroke-width="2.5" filter="url(#glow)"/>
+    <text x="500" y="810" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">🌟 Unified Multimodal Experience</text>
+    <text x="500" y="828" text-anchor="middle" font-size="11" fill="#6d28d9">Audio + Illustration + Text + Choices + Quiz — all at once</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- PHASE 3: Loop back                                              -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Phase 3 label -->
+  <rect x="30" y="858" width="185" height="28" rx="14" fill="#059669" fill-opacity="0.15"/>
+  <text x="123" y="877" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">PHASE 3 — Chapter Loop</text>
+
+  <!-- Child responds -->
+  <g filter="url(#shadow)">
+    <rect x="310" y="850" width="380" height="48" rx="14" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+    <text x="340" y="878" font-size="18">🗣️</text>
+    <text x="365" y="876" font-size="13" font-weight="700" fill="#92400e">Child responds → STORY_CHOICE injection</text>
+    <text x="365" y="892" font-size="10" fill="#b45309">Next chapter loops back to Story Architect (skip research)</text>
+  </g>
+
+  <!-- Loop arrow: goes right, up, and back to Story Architect -->
+  <line x1="690" y1="874" x2="1010" y2="874" stroke="#059669" stroke-width="2.5"/>
+  <line x1="1010" y1="874" x2="1010" y2="356" stroke="#059669" stroke-width="2.5"/>
+  <line x1="1010" y1="356" x2="760" y2="356" stroke="#059669" stroke-width="2.5" marker-end="url(#arrowLoop)"/>
+  <text x="1030" y="620" font-size="11" fill="#059669" font-weight="600" transform="rotate(-90, 1030, 620)">Next Chapter</text>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ANNOTATION: Drain Gate                                          -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g opacity="0.9">
+    <rect x="30" y="752" width="95" height="22" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+    <text x="78" y="767" text-anchor="middle" font-size="9" font-weight="600" fill="#92400e">⚡ Drain Gate</text>
+  </g>
+  <text x="30" y="790" font-size="9" fill="#6b7280">Media queue blocked</text>
+  <text x="30" y="802" font-size="9" fill="#6b7280">until story_ready_event</text>
+  <text x="30" y="814" font-size="9" fill="#6b7280">is set — ensures correct</text>
+  <text x="30" y="826" font-size="9" fill="#6b7280">message ordering</text>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- KEY INSIGHT CALLOUT                                             -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="30" y="120" width="280" height="76" rx="12" fill="white" fill-opacity="0.85" stroke="#c084fc" stroke-width="1.5"/>
+    <text x="45" y="141" font-size="11" font-weight="700" fill="#4c1d95">💡 Key Design Principle</text>
+    <text x="45" y="158" font-size="10" fill="#6d28d9">Narration is NEVER blocked by illustration</text>
+    <text x="45" y="172" font-size="10" fill="#6d28d9">generation. The audio BIDI stream and media</text>
+    <text x="45" y="186" font-size="10" fill="#6d28d9">side-channel operate independently.</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="1080" y="915" text-anchor="end" font-size="11" fill="#9ca3af">Built with Google ADK · Gemini Live API · Gemini Flash · Gemini Image Generation</text>
+</svg>

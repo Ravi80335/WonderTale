@@ -1,0 +1,294 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <defs>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#00000020"/>
+    </filter>
+    <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#a78bfa60"/>
+    </filter>
+    <filter id="glowOrange" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#f9731670"/>
+    </filter>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fdf4ff"/>
+      <stop offset="50%" stop-color="#faf5ff"/>
+      <stop offset="100%" stop-color="#f0f9ff"/>
+    </linearGradient>
+    <linearGradient id="browserGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#bfdbfe"/>
+    </linearGradient>
+    <linearGradient id="backendGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ede9fe"/>
+      <stop offset="100%" stop-color="#ddd6fe"/>
+    </linearGradient>
+    <linearGradient id="geminiGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffedd5"/>
+      <stop offset="100%" stop-color="#fed7aa"/>
+    </linearGradient>
+    <linearGradient id="storageGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d1fae5"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
+    </linearGradient>
+    <linearGradient id="adkGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#ea580c"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#059669"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="720" rx="16" fill="url(#bgGrad)"/>
+
+  <!-- Title -->
+  <text x="600" y="42" text-anchor="middle" font-size="24" font-weight="700" fill="#4c1d95">WonderTale — System Architecture</text>
+  <text x="600" y="64" text-anchor="middle" font-size="13" fill="#7c3aed">AI Storytelling Companion for Children — designed with neurodiversity in mind</text>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- LEGEND (top-right)                                              -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g transform="translate(960, 82)">
+    <rect x="0" y="0" width="210" height="140" rx="12" fill="white" fill-opacity="0.85" stroke="#e5e7eb" stroke-width="1"/>
+    <text x="105" y="22" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">Legend</text>
+    <line x1="15" y1="38" x2="55" y2="38" stroke="#2563eb" stroke-width="2.5"/>
+    <text x="65" y="42" font-size="10" fill="#374151">WebSocket (PCM + JSON)</text>
+    <line x1="15" y1="58" x2="55" y2="58" stroke="#ea580c" stroke-width="2.5"/>
+    <text x="65" y="62" font-size="10" fill="#374151">Gemini API (BIDI audio)</text>
+    <line x1="15" y1="78" x2="55" y2="78" stroke="#ea580c" stroke-width="2" stroke-dasharray="5,3"/>
+    <text x="65" y="82" font-size="10" fill="#374151">Gemini API (sub-agents)</text>
+    <line x1="15" y1="98" x2="55" y2="98" stroke="#059669" stroke-width="2"/>
+    <text x="65" y="102" font-size="10" fill="#374151">Database queries</text>
+    <line x1="15" y1="118" x2="55" y2="118" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6,3"/>
+    <text x="65" y="122" font-size="10" fill="#374151">Media side-channel</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- COLUMN 1: Browser                                              -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="30" y="90" width="220" height="560" rx="16" fill="url(#browserGrad)" stroke="#3b82f6" stroke-width="2"/>
+    <text x="140" y="120" text-anchor="middle" font-size="15" font-weight="700" fill="#1e40af">Browser (React 19)</text>
+    <text x="140" y="138" text-anchor="middle" font-size="11" fill="#3b82f6">Vite + TailwindCSS v4</text>
+
+    <rect x="48" y="155" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="178" font-size="20">🎤</text>
+    <text x="95" y="182" font-size="13" font-weight="600" fill="#1e3a8a">Microphone</text>
+    <text x="95" y="197" font-size="10" fill="#3b82f6">PCM 16kHz capture</text>
+
+    <rect x="48" y="215" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="238" font-size="20">🔊</text>
+    <text x="95" y="242" font-size="13" font-weight="600" fill="#1e3a8a">Speaker</text>
+    <text x="95" y="257" font-size="10" fill="#3b82f6">PCM 24kHz playback</text>
+
+    <rect x="48" y="275" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="298" font-size="20">🖼️</text>
+    <text x="95" y="302" font-size="13" font-weight="600" fill="#1e3a8a">Illustration Canvas</text>
+    <text x="95" y="317" font-size="10" fill="#3b82f6">Full-bleed + fade-in</text>
+
+    <rect x="48" y="335" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="358" font-size="20">📝</text>
+    <text x="95" y="362" font-size="13" font-weight="600" fill="#1e3a8a">Accessible Text</text>
+    <text x="95" y="377" font-size="10" fill="#3b82f6">Dyslexia / ADHD modes</text>
+
+    <rect x="48" y="395" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="418" font-size="20">✨</text>
+    <text x="95" y="422" font-size="13" font-weight="600" fill="#1e3a8a">Story Choices</text>
+    <text x="95" y="437" font-size="10" fill="#3b82f6">2 narrative branches</text>
+
+    <rect x="48" y="455" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="478" font-size="20">🧠</text>
+    <text x="95" y="482" font-size="13" font-weight="600" fill="#1e3a8a">Quiz Panel</text>
+    <text x="95" y="497" font-size="10" fill="#3b82f6">Comprehension check</text>
+
+    <rect x="48" y="520" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="543" font-size="20">👨‍👩‍👧</text>
+    <text x="100" y="547" font-size="13" font-weight="600" fill="#1e3a8a">Parent Dashboard</text>
+    <text x="100" y="562" font-size="10" fill="#3b82f6">Settings + Library</text>
+
+    <rect x="48" y="585" width="184" height="50" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="70" y="608" font-size="20">💳</text>
+    <text x="95" y="612" font-size="13" font-weight="600" fill="#1e3a8a">Subscription</text>
+    <text x="95" y="627" font-size="10" fill="#3b82f6">Basic / Plus tiers</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- COLUMN 2: Backend (Cloud Run)                                   -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="310" y="90" width="280" height="560" rx="16" fill="url(#backendGrad)" stroke="#7c3aed" stroke-width="2"/>
+    <text x="450" y="120" text-anchor="middle" font-size="15" font-weight="700" fill="#4c1d95">Cloud Run (FastAPI)</text>
+    <text x="450" y="138" text-anchor="middle" font-size="11" fill="#7c3aed">Google ADK + WebSocket</text>
+
+    <!-- WebSocket handler -->
+    <rect x="328" y="155" width="244" height="44" rx="10" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.5"/>
+    <text x="450" y="176" text-anchor="middle" font-size="13" font-weight="600" fill="#4c1d95">WebSocket /ws/session</text>
+    <text x="450" y="192" text-anchor="middle" font-size="10" fill="#7c3aed">Subscription-aware dispatch</text>
+
+    <!-- 3 Coroutines -->
+    <rect x="328" y="210" width="75" height="70" rx="8" fill="#ede9fe" stroke="#a78bfa" stroke-width="1"/>
+    <text x="366" y="234" text-anchor="middle" font-size="10" font-weight="600" fill="#5b21b6">upstream</text>
+    <text x="366" y="248" text-anchor="middle" font-size="9" fill="#7c3aed">mic PCM</text>
+    <text x="366" y="260" text-anchor="middle" font-size="9" fill="#7c3aed">→ Gemini</text>
+
+    <rect x="412" y="210" width="75" height="70" rx="8" fill="#ede9fe" stroke="#a78bfa" stroke-width="1"/>
+    <text x="450" y="234" text-anchor="middle" font-size="10" font-weight="600" fill="#5b21b6">downstream</text>
+    <text x="450" y="248" text-anchor="middle" font-size="9" fill="#7c3aed">Gemini →</text>
+    <text x="450" y="260" text-anchor="middle" font-size="9" fill="#7c3aed">audio+events</text>
+
+    <rect x="497" y="210" width="75" height="70" rx="8" fill="#ede9fe" stroke="#a78bfa" stroke-width="1"/>
+    <text x="535" y="234" text-anchor="middle" font-size="10" font-weight="600" fill="#5b21b6">drain</text>
+    <text x="535" y="248" text-anchor="middle" font-size="9" fill="#7c3aed">media Q</text>
+    <text x="535" y="260" text-anchor="middle" font-size="9" fill="#7c3aed">→ client</text>
+
+    <text x="450" y="300" text-anchor="middle" font-size="10" font-weight="600" fill="#6d28d9">3 Concurrent Coroutines</text>
+
+    <!-- Orchestrator Agent -->
+    <rect x="328" y="315" width="244" height="48" rx="10" fill="#f5f3ff" stroke="#c084fc" stroke-width="1.5" filter="url(#glow)"/>
+    <text x="345" y="338" font-size="16">🎭</text>
+    <text x="368" y="340" font-size="13" font-weight="700" fill="#4c1d95">Orchestrator Agent</text>
+    <text x="368" y="356" font-size="10" fill="#7c3aed">Gemini Live — voice + function calls</text>
+
+    <!-- Sub-agents -->
+    <rect x="328" y="374" width="118" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+    <text x="341" y="393" font-size="14">🔍</text>
+    <text x="360" y="395" font-size="11" font-weight="600" fill="#5b21b6">Research</text>
+    <text x="360" y="409" font-size="9" fill="#7c3aed">Google Search</text>
+
+    <rect x="454" y="374" width="118" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+    <text x="467" y="393" font-size="14">📖</text>
+    <text x="486" y="395" font-size="11" font-weight="600" fill="#5b21b6">Story Architect</text>
+    <text x="486" y="409" font-size="9" fill="#7c3aed">Personalized tale</text>
+
+    <rect x="328" y="426" width="118" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+    <text x="341" y="445" font-size="14">🎨</text>
+    <text x="360" y="447" font-size="11" font-weight="600" fill="#5b21b6">Illustrator</text>
+    <text x="360" y="461" font-size="9" fill="#7c3aed">Prompt + image gen</text>
+
+    <rect x="454" y="426" width="118" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+    <text x="467" y="445" font-size="14">🔮</text>
+    <text x="486" y="447" font-size="11" font-weight="600" fill="#5b21b6">Choices</text>
+    <text x="486" y="461" font-size="9" fill="#7c3aed">2 story branches</text>
+
+    <rect x="328" y="478" width="118" height="42" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+    <text x="341" y="497" font-size="14">❓</text>
+    <text x="360" y="499" font-size="11" font-weight="600" fill="#5b21b6">Quiz</text>
+    <text x="360" y="513" font-size="9" fill="#7c3aed">Comprehension</text>
+
+    <!-- REST APIs -->
+    <rect x="328" y="535" width="244" height="44" rx="10" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.5"/>
+    <text x="450" y="556" text-anchor="middle" font-size="12" font-weight="600" fill="#4c1d95">REST API</text>
+    <text x="450" y="572" text-anchor="middle" font-size="10" fill="#7c3aed">Profiles · Stories · Subscriptions</text>
+
+    <!-- Suggestion engine -->
+    <rect x="328" y="590" width="244" height="44" rx="10" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.5"/>
+    <text x="450" y="611" text-anchor="middle" font-size="12" font-weight="600" fill="#4c1d95">Suggestions Engine</text>
+    <text x="450" y="627" text-anchor="middle" font-size="10" fill="#7c3aed">pytrends + Gemini cron</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- COLUMN 3: Gemini APIs — ADK at top, dominant                    -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="650" y="90" width="250" height="470" rx="16" fill="url(#geminiGrad)" stroke="#ea580c" stroke-width="2"/>
+    <text x="775" y="116" text-anchor="middle" font-size="15" font-weight="700" fill="#9a3412">Gemini APIs</text>
+    <text x="775" y="132" text-anchor="middle" font-size="11" fill="#ea580c">Google AI Platform</text>
+
+    <!-- Google ADK — TOP, dominant, highlighted with double border + glow -->
+    <line x1="658" y1="147" x2="658" y2="223" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="6,3" filter="url(#glowOrange)"/>
+    <line x1="892" y1="147" x2="892" y2="223" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="6,3" filter="url(#glowOrange)"/>
+    <rect x="664" y="147" width="222" height="76" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="775" y="172" text-anchor="middle" font-size="15" font-weight="800" fill="#9a3412">Google ADK</text>
+    <text x="775" y="190" text-anchor="middle" font-size="11" font-weight="600" fill="#ea580c">Multi-Agent Orchestration</text>
+    <text x="775" y="205" text-anchor="middle" font-size="10" fill="#ea580c">run_live (BIDI) · run_async (SSE)</text>
+    <text x="775" y="219" text-anchor="middle" font-size="10" fill="#ea580c">FunctionTools · SessionService</text>
+
+    <rect x="668" y="237" width="214" height="75" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="775" y="260" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Gemini Live API</text>
+    <text x="775" y="278" text-anchor="middle" font-size="10" fill="#ea580c">gemini-2.5-flash-native-audio</text>
+    <text x="775" y="292" text-anchor="middle" font-size="10" fill="#ea580c">BIDI streaming · Aoede voice</text>
+    <text x="775" y="306" text-anchor="middle" font-size="10" fill="#ea580c">Affective dialog · Barge-in</text>
+
+    <rect x="668" y="322" width="214" height="50" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="775" y="343" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Gemini Flash</text>
+    <text x="775" y="361" text-anchor="middle" font-size="10" fill="#ea580c">gemini-2.5-flash — text agents</text>
+    <text x="775" y="369" text-anchor="middle" font-size="9" fill="#ea580c">Research · Story · Choices · Quiz</text>
+
+    <rect x="668" y="382" width="214" height="50" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="775" y="403" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Gemini Image</text>
+    <text x="775" y="421" text-anchor="middle" font-size="10" fill="#ea580c">gemini-2.5-flash-image</text>
+    <text x="775" y="429" text-anchor="middle" font-size="9" fill="#ea580c">Per-scene illustrations</text>
+
+    <rect x="668" y="445" width="214" height="50" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="775" y="468" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">Google Search</text>
+    <text x="775" y="486" text-anchor="middle" font-size="10" fill="#ea580c">Real-world fact grounding</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- COLUMN 4: Storage (bottom-right)                                -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g filter="url(#shadow)">
+    <rect x="960" y="370" width="210" height="280" rx="16" fill="url(#storageGrad)" stroke="#059669" stroke-width="2"/>
+    <text x="1065" y="400" text-anchor="middle" font-size="15" font-weight="700" fill="#065f46">Storage</text>
+
+    <rect x="978" y="418" width="174" height="95" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="1065" y="442" text-anchor="middle" font-size="14">🐘</text>
+    <text x="1065" y="462" text-anchor="middle" font-size="14" font-weight="800" fill="#065f46">Google Cloud SQL</text>
+    <text x="1065" y="479" text-anchor="middle" font-size="11" fill="#059669">PostgreSQL</text>
+    <text x="1065" y="494" text-anchor="middle" font-size="10" fill="#059669">asyncpg + SQLAlchemy</text>
+    <text x="1065" y="508" text-anchor="middle" font-size="10" fill="#059669">Stories · Profiles · Subs</text>
+
+    <rect x="978" y="528" width="174" height="85" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="1065" y="553" text-anchor="middle" font-size="14">☁️</text>
+    <text x="1065" y="573" text-anchor="middle" font-size="13" font-weight="700" fill="#065f46">Cloudflare R2</text>
+    <text x="1065" y="589" text-anchor="middle" font-size="10" fill="#059669">S3-compatible storage</text>
+    <text x="1065" y="603" text-anchor="middle" font-size="10" fill="#059669">Illustration images</text>
+  </g>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- CONNECTION ARROWS                                               -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Browser ↔ Backend: WebSocket -->
+  <line x1="250" y1="180" x2="310" y2="180" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <line x1="310" y1="240" x2="250" y2="240" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <rect x="254" y="196" width="52" height="20" rx="6" fill="#dbeafe" stroke="#93c5fd" stroke-width="1"/>
+  <text x="280" y="210" text-anchor="middle" font-size="9" font-weight="600" fill="#1e40af">WS</text>
+
+  <!-- Browser ← Backend: Media queue -->
+  <line x1="310" y1="320" x2="250" y2="320" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6,3" marker-end="url(#arrow)"/>
+  <text x="280" y="313" text-anchor="middle" font-size="8" fill="#7c3aed">media Q</text>
+
+  <!-- Backend → Gemini Live API -->
+  <line x1="590" y1="340" x2="650" y2="270" stroke="#ea580c" stroke-width="2.5" marker-end="url(#arrowOrange)"/>
+  <rect x="596" y="290" width="48" height="20" rx="6" fill="#ffedd5" stroke="#fb923c" stroke-width="1"/>
+  <text x="620" y="304" text-anchor="middle" font-size="9" font-weight="600" fill="#9a3412">BIDI</text>
+
+  <!-- Backend → Gemini Flash (sub-agents) -->
+  <line x1="590" y1="395" x2="650" y2="347" stroke="#ea580c" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrowOrange)"/>
+
+  <!-- Backend → Gemini Image -->
+  <line x1="590" y1="447" x2="650" y2="407" stroke="#ea580c" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrowOrange)"/>
+
+  <!-- Backend → Google Search -->
+  <line x1="590" y1="395" x2="650" y2="468" stroke="#ea580c" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrowOrange)"/>
+
+  <!-- Backend → Google Cloud SQL (bottom-right) -->
+  <line x1="590" y1="555" x2="960" y2="470" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Backend → Cloudflare R2 (bottom-right) -->
+  <line x1="590" y1="500" x2="960" y2="570" stroke="#059669" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrowGreen)"/>
+
+  <!-- Footer -->
+  <text x="600" y="700" text-anchor="middle" font-size="11" fill="#9ca3af">Powered by Gemini Live API · Google ADK · Google Cloud</text>
+</svg>
