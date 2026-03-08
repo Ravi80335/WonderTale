@@ -26,9 +26,10 @@ from google.genai import types
 from agents.story import story_agent
 from db import get_db, crud
 from sessions.context import current_session_id, current_user_id, current_chapter_tracker
-from sessions.media_queue import push
+from sessions.media_queue import push, signal_story_ready
 from subscriptions.service import SubscriptionService
 from tools.illustration_tool import generate_and_queue_illustration
+from tools.illustration_architect_tool import generate_artistic_prompt
 from tools.choices_tool import generate_story_choices
 from tools.quiz_tool import generate_quiz
 
@@ -50,6 +51,29 @@ def _make_summary(story_text: str, max_len: int = 150) -> str:
         if 15 < idx < max_len:
             return first_para[:idx + 1]
     return (first_para[:max_len] + '…') if len(first_para) > max_len else first_para
+
+
+def _parse_facts_list(research_facts: str) -> list[str]:
+    """Extract individual fact strings from research output.
+
+    Handles both formats the research agent may produce:
+      - Numbered list: "1. fact text"  "2. fact text"
+      - Dash bullets:  "- fact text"
+    """
+    facts = []
+    for line in research_facts.split('\n'):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # Numbered: "1. ..." or "1) ..."
+        m = re.match(r'^\d+[.)]\s+(.+)', stripped)
+        if m:
+            facts.append(m.group(1).strip())
+            continue
+        # Dash bullet: "- ..."
+        if stripped.startswith('- '):
+            facts.append(stripped[2:].strip())
+    return facts
 
 
 def _extract_themes(topic: str) -> list[str]:
@@ -88,6 +112,7 @@ async def _generate_illustrations_sequentially(
     session_id: str,
     topic: str,
     child_name: str,
+    child_age: int,
     segments: list[str],
     total: int,
     max_illustrations: int,
@@ -97,6 +122,11 @@ async def _generate_illustrations_sequentially(
 ) -> None:
     """Generate illustrations one at a time and push each to the client.
 
+    First runs the Prompt Architect Agent over all chapter segments to build
+    a rich multi-segment artistic prompt, then passes it to the image model.
+    This produces a single triptych/panoramic illustration that captures the
+    whole chapter rather than one scene from a truncated segment.
+
     Generating sequentially means the first illustration appears quickly and
     subsequent ones only start after the previous completes — avoiding rate-limit
     bursts, keeping cost predictable, and never overwhelming the Gemini API with
@@ -105,8 +135,18 @@ async def _generate_illustrations_sequentially(
     `index_offset` shifts the segment_index so continuation chapters don't
     collide with chapter 1's illustration slots in R2 and the DB.
     """
-    logger = logging.getLogger(__name__)
+    _logger = logging.getLogger(__name__)
     cap = min(len(segments), max_illustrations)
+
+    # Generate one unified artistic prompt from all chapter segments before
+    # hitting the image model — richer context, better illustration quality.
+    artistic_prompt = await generate_artistic_prompt(
+        segments=segments,
+        topic=topic,
+        child_name=child_name,
+        child_age=child_age,
+    )
+
     for i in range(cap):
         try:
             await generate_and_queue_illustration(
@@ -118,9 +158,10 @@ async def _generate_illustrations_sequentially(
                 total_segments=total,
                 user_id=user_id,
                 story_id=story_id,
+                artistic_prompt=artistic_prompt,
             )
         except Exception as exc:
-            logger.error("[Story] Illustration %d/%d failed: %s", i + 1, cap, exc)
+            _logger.error("[Story] Illustration %d/%d failed: %s", i + 1, cap, exc)
 
 
 async def generate_story(
@@ -269,7 +310,7 @@ async def generate_story(
                 logger.info("[Story] Creating story %s for user %s", story_uuid, active_user_id)
                 async with get_db() as db:
                     if db is not None:
-                        facts_count = len([line for line in research_facts.split('\n') if line.strip().startswith('-')])
+                        facts_count = len(_parse_facts_list(research_facts))
                         summary = _make_summary(response_text)
                         themes = _extract_themes(topic)
 
@@ -286,7 +327,7 @@ async def generate_story(
 
                         # Save research facts for the Discover panel replay
                         if research_facts:
-                            facts_list = [line.strip().lstrip('- ') for line in research_facts.split('\n') if line.strip().startswith('-')]
+                            facts_list = _parse_facts_list(research_facts)
                             if facts_list:
                                 await crud.save_research(
                                     db,
@@ -317,6 +358,13 @@ async def generate_story(
     if media_session_id and response_text:
         logger.info("[Story] Queuing 1 illustration for this chapter (%d segments total) + accessibility text", total)
 
+        # Notify frontend of the canonical story_id so quiz-progress API calls work
+        if story_uuid and not is_continuation:
+            asyncio.create_task(push(media_session_id, {
+                "type": "story_id",
+                "story_id": str(story_uuid),
+            }))
+
         # Push accessibility text segments immediately (no API cost)
         asyncio.create_task(
             _push_accessibility_segments(media_session_id, segments)
@@ -332,6 +380,7 @@ async def generate_story(
                 session_id=media_session_id,
                 topic=topic,
                 child_name=child_name,
+                child_age=child_age,
                 segments=segments,
                 total=total,
                 max_illustrations=1,
@@ -364,6 +413,11 @@ async def generate_story(
                 story_id=str(story_uuid) if story_uuid else None,
             )
         )
+        # Open the drain gate so media messages flow to the client immediately.
+        # This is the PRIMARY signal — downstream_loop may also set the gate via
+        # ADK BIDI tool_result events, but those are unreliable for text-injected
+        # turns in native audio mode (they can arrive 13+ seconds late or never).
+        signal_story_ready(media_session_id)
     else:
         if not media_session_id:
             logger.warning("[Story] No session_id in context — skipping media tasks")

@@ -218,11 +218,16 @@ function StepName({
   }, [shouldFocus]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 32, paddingTop: 24 }}>
-      <h2 style={{
-        fontFamily: 'var(--wt-font-display)', fontSize: 28, fontWeight: 700,
-        color: 'var(--wt-text-primary)', textAlign: 'center',
-      }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 32, paddingTop: 24 }}>
+      <h2
+        style={{
+          fontFamily: "var(--wt-font-display)",
+          fontSize: 28,
+          fontWeight: 700,
+          color: "var(--wt-text-primary)",
+          textAlign: "center",
+        }}
+      >
         What's your name?
       </h2>
       <input
@@ -232,24 +237,24 @@ function StepName({
         onChange={(e) => setName(e.target.value)}
         placeholder="Your name…"
         style={{
-          width: '100%',
-          background: 'var(--wt-bg-surface)',
-          border: 'none',
-          borderBottom: '2px solid var(--wt-accent-amber)',
-          borderRadius: 'var(--wt-radius-md)',
-          padding: '16px 20px',
-          fontFamily: 'var(--wt-font-primary)',
+          width: "100%",
+          background: "var(--wt-bg-surface)",
+          border: "none",
+          borderBottom: "2px solid var(--wt-accent-amber)",
+          borderRadius: "var(--wt-radius-md)",
+          padding: "16px 20px",
+          fontFamily: "var(--wt-font-primary)",
           fontSize: 36,
           fontWeight: 400,
-          color: 'var(--wt-text-primary)',
-          textAlign: 'center',
-          outline: 'none',
+          color: "var(--wt-text-primary)",
+          textAlign: "center",
+          outline: "none",
         }}
       />
       {/* Voice alternative — TODO: connect to useAudioCapture */}
-      <div style={{ textAlign: 'center', color: 'var(--wt-accent-amber)', fontSize: 14, opacity: 0.7 }}>
+      {/* <div style={{ textAlign: 'center', color: 'var(--wt-accent-amber)', fontSize: 14, opacity: 0.7 }}>
         🎤 Say your name
-      </div>
+      </div> */}
     </div>
   );
 }

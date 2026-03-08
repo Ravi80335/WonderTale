@@ -71,7 +71,7 @@ src/
 │   │   ├── StoryInputBar.tsx
 │   │   └── SuggestionCarousel.tsx
 │   ├── story/
-│   │   ├── VoiceInputScreen.tsx       # Web Speech API topic capture
+│   │   ├── VoiceInputScreen.tsx       # Topic entry: mic → Gemini Live (audio mode) or text input (text mode)
 │   │   ├── StoryTransitionScreen.tsx  # Cinematic curtain + crystal loader
 │   │   ├── LivingStorybookScreen.tsx  # Main story experience (700+ lines)
 │   │   └── StoryCompletionScreen.tsx  # End card

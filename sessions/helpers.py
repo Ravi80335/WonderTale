@@ -37,17 +37,34 @@ def apply_profile(
     if profile.get("age"):
         context_parts.append(f"They are {profile['age']} years old.")
     if profile.get("interests"):
-        interests = ", ".join(profile["interests"])
-        context_parts.append(f"They love: {interests}.")
+        context_parts.append(f"They love: {', '.join(profile['interests'])}.")
 
-    content = types.Content(
-        role="user",
-        parts=[types.Part(text=(
+    pending_topic = msg.get("pending_topic", "").strip()
+
+    if pending_topic:
+        # Topic is known upfront — skip the conversational greeting loop and go
+        # straight to research.  The model says ONE excitement sentence (naming the
+        # topic) then immediately calls research_topic.  This collapses what would
+        # otherwise be 2–4 turns of greeting → waiting → research into a single turn.
+        instruction = (
+            "[SYSTEM: Child profile received. "
+            + " ".join(context_parts)
+            + f" The child has already chosen their story topic: \"{pending_topic}\"."
+            + " Say ONE short excitement sentence (max 10 words) naming the topic,"
+            + " then IMMEDIATELY call research_topic. Do NOT greet at length."
+            + " Do NOT ask what story they want — they already told you.]"
+        )
+    else:
+        instruction = (
             "[SYSTEM: Child profile received. "
             + " ".join(context_parts)
             + " Greet the child warmly by name and introduce yourself as WonderTale."
             + " Do NOT ask for their name — you already know it.]"
-        ))],
+        )
+
+    content = types.Content(
+        role="user",
+        parts=[types.Part(text=instruction)],
     )
 
     if live_queue is not None:

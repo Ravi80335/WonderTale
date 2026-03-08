@@ -8,47 +8,40 @@
 // and are only routed to the Discover panel for the "WonderTale Said" section.
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { useSwipeable } from "react-swipeable";
 import AmbientParticles from "../../components/AmbientParticles";
-import LottiePlayer from "../../components/LottiePlayer";
 import ChoiceOverlay from "../../components/story/ChoiceOverlay";
+import CompanionCorner from "../../components/story/CompanionCorner";
 import InterruptionOverlay from "../../components/story/InterruptionOverlay";
-import StoryCrystal from "../../components/story/StoryCrystal";
+// import StoryCrystal from "../../components/story/StoryCrystal";
 import StoryIllustrationLayer from "../../components/story/StoryIllustrationLayer";
 import StoryTextPanel from "../../components/story/StoryTextPanel";
 import StoryControlsBar from "../../components/story/StoryControlsBar";
 import DiscoverPanel from "../../components/story/DiscoverPanel";
+import ThinkingPill from "../../components/story/ThinkingPill";
 import { useApp } from "../../context/AppContext";
 import { useSession } from "../../context/SessionContext";
 import { useSubscription } from "../../context/SubscriptionContext";
 import { useAudioCapture } from "../../hooks/useAudioCapture";
-import type { AmbientScene, WsServerMessage } from "../../types";
-import type { SubscriptionInfo } from "../../types/subscription";
-import mascotHandWaveUrl from "../../assets/lottie/mascot_hand_wave.lottie?url";
-import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
-import mascotInnocenceUrl from "../../assets/lottie/mascot_innocence.lottie?url";
+import { useDiscoverCompanion } from "../../hooks/useDiscoverCompanion";
+import type { AmbientScene, ChapterData, QuizProgressEntry } from "../../types";
+import { useStoryMessages } from "../../hooks/useStoryMessages";
+import { getQuizProgress, saveQuizAnswer } from "../../lib/quizApi";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
 // Pause between a slide finishing and the next slide starting (ms)
 const SLIDE_ADVANCE_DELAY_MS = 1800;
 const REPLAY_SLIDE_ADVANCE_DELAY_MS = 4200;
-const DISCOVER_IDLE_HINT_MS = 9000;
-const DISCOVER_IDLE_REVEAL_MS = 18000;
-const COMPANION_HINT_LEADS = ["Here is a hint:", "Try this clue:", "A little nudge:", "This might help:", "Look closely at this:"];
-
-interface ChapterData {
-  startSlideIdx: number;
-  illustrationUrl: string | null;
-}
 
 interface Props {
   topic: string;
   onStoryEnd: (wasReplay?: boolean) => void;
+  onFirstContent?: () => void;
 }
 
-export default function LivingStorybookScreen({ onStoryEnd }: Props) {
+export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Props) {
   const {
     currentIllustrationUrl,
     setCurrentIllustrationUrl,
@@ -64,12 +57,14 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     isReplaySession,
     setIsReplaySession,
     activeStoryRouteId,
+    setActiveStoryRouteId,
     currentStoryTopic,
     storyIllustrations,
     storyChapters,
   } = useApp();
 
-  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext } = useSession();
+  const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext, isThinking, isAgentSpeaking } =
+    useSession();
   const { subscription, handleSubscriptionUpdate } = useSubscription();
 
   // Wand (story branching) is a Plus-only feature. When subscription is null
@@ -98,11 +93,46 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const [showInterruption, setShowInterruption] = useState(false);
   const [showDiscover, setShowDiscover] = useState(false);
   const [discoverQuestionIdx, setDiscoverQuestionIdx] = useState(0);
-  const [showCompanionHint, setShowCompanionHint] = useState(false);
-  const [discoverIdleStage, setDiscoverIdleStage] = useState<"none" | "hint" | "reveal">("none");
-  const [revealAnswerSignal, setRevealAnswerSignal] = useState(0);
-  const [companionHintLead, setCompanionHintLead] = useState(COMPANION_HINT_LEADS[0]);
-  const [isDiscoverQuestionAnswered, setIsDiscoverQuestionAnswered] = useState(false);
+  // Quiz progress — lives here (not in DiscoverPanel) so it survives panel open/close
+  const [quizProgress, setQuizProgress] = useState<Record<number, QuizProgressEntry>>({});
+  const {
+    setShowCompanionHint,
+    discoverIdleStage,
+    setDiscoverIdleStage,
+    revealAnswerSignal,
+    setRevealAnswerSignal,
+    companionHintLead,
+    setIsDiscoverQuestionAnswered,
+    shouldShowCompanionBubble,
+    activeDiscoverHint,
+    activeDiscoverAnswer,
+    markDiscoverActivity,
+    handleCompanionTap,
+    handleRevealAnswer,
+    discoverLastActivityRef,
+    companionInnocence,
+    setCompanionInnocence,
+  } = useDiscoverCompanion({ showDiscover, quizQuestions, discoverQuestionIdx });
+
+  // ── Quiz progress — persists across panel open/close for this session ────────
+  useEffect(() => {
+    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
+    getQuizProgress(activeStoryRouteId).then((entries) => {
+      const map: Record<number, QuizProgressEntry> = {};
+      for (const e of entries) map[e.question_idx] = e;
+      setQuizProgress(map);
+    });
+  }, [activeStoryRouteId]);
+
+  const handleQuizAnswer = useCallback((questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => {
+    setQuizProgress((prev) => ({
+      ...prev,
+      [questionIdx]: { question_idx: questionIdx, selected_idx: selectedIdx, is_correct: isCorrect, revealed, answered_at: null },
+    }));
+    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
+    saveQuizAnswer(activeStoryRouteId, questionIdx, selectedIdx, isCorrect, revealed);
+  }, [activeStoryRouteId]);
+
   // ── Chapter tracking — slides accumulate across continuations ─────────────
   // Each chapter records where it starts in the flat `slides` array plus its
   // illustration URL so swiping on the image can jump to the right chapter.
@@ -132,6 +162,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   const chaptersRef = useRef<ChapterData[]>(_initialChapters);
   const [currentChapterIdx, setCurrentChapterIdx] = useState(0);
   const currentChapterIdxRef = useRef(0);
+  const allChaptersDone = chapters.length >= 3;
   // Saves the active slide position when the user browses a previous chapter so
   // swiping back to the latest chapter restores where they were.
   // In replay mode, pre-seed with the last chapter's starting slide so the first
@@ -144,30 +175,36 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     quizQuestionsRef.current = quizQuestions;
   }, [quizQuestions]);
   const [isReplayAutoAdvancePaused, setIsReplayAutoAdvancePaused] = useState(false);
-  const [companionWaveDone, setCompanionWaveDone] = useState(true);
-  const [companionInnocence, setCompanionInnocence] = useState(false);
-
   // If we came from a replay, the context explicitly marks it as isReplaySession.
   const isReplay = isReplaySession;
   // Remember if we started as a replay so we can route back to the library when the story finishes,
   // even after isReplaySession becomes false during a continuation.
   const startedAsReplayRef = useRef(isReplaySession);
   const [storyDone, setStoryDone] = useState(false);
-  const [showEndButton, setShowEndButton] = useState(false);
+  const [showEndButton, setShowEndButton] = useState(startedAsReplayRef.current);
 
   // Only show image loading if we aren't already initialized with an illustration and we aren't replaying
   const [_imageLoading, setImageLoading] = useState(!isReplay && !currentIllustrationUrl);
+  const [discoverInvitation, setDiscoverInvitation] = useState(false);
   const [wandInvitation, setWandInvitation] = useState(false);
-  // Accumulates WonderTale's conversational turns for the Discover panel
-  const [transcriptions, setTranscriptions] = useState<string[]>([]);
+  // transcriptions / lastTurnTranscription are owned by useStoryMessages below
+  // Chapter transition waiting text (between previous chapter and first new segment)
+  const [chapterTransitionText, setChapterTransitionText] = useState("");
+  const [chapterTransitionTypedCount, setChapterTransitionTypedCount] = useState(0);
+  const [showChapterTransitionText, setShowChapterTransitionText] = useState(false);
 
   const isPausedRef = useRef(false);
   isPausedRef.current = isPaused;
-  const currentTranscriptionRef = useRef("");
-  const companionHintTimeoutRef = useRef<number | null>(null);
-  const discoverLastActivityRef = useRef<number>(Date.now());
-  const wasShowingCompanionBubbleRef = useRef(false);
-
+  // Ref mirror for showInterruption — lets the WS message handler detect verbal
+  // story-choice continuations without a stale closure.
+  const showInterruptionRef = useRef(false);
+  showInterruptionRef.current = showInterruption;
+  // Ref mirror for storyDone — allows the WS message handler to detect chapter
+  // boundary completions without stale closure (storyDone is not in handleMessage deps).
+  const storyDoneRef = useRef(false);
+  storyDoneRef.current = storyDone;
+  const showChapterTransitionTextRef = useRef(false);
+  showChapterTransitionTextRef.current = showChapterTransitionText;
   // Keep local slide state in sync when replay data is hydrated after mount (e.g. browser refresh on /story/:id).
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
   const hasHydratedReplayRef = useRef(false);
@@ -184,6 +221,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     if (storyIllustrations.length === 0) return;
 
     hasHydratedReplayRef.current = true;
+    startedAsReplayRef.current = true;
     slidesRef.current = storySegments;
     setSlides(storySegments);
     setStoryBookState("NARRATING");
@@ -217,9 +255,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     // (default) or the very last slide.
     savedLatestSlideIdxRef.current = newChapters[newChapters.length - 1].startSlideIdx;
     setTypedCount(firstWords);
-    setStoryDone(false);
-    setShowEndButton(false);
+    setStoryDone(true);
+    setShowEndButton(true);
     setIsReplayAutoAdvancePaused(false);
+    setShowChapterTransitionText(false);
+    setChapterTransitionText("");
+    setChapterTransitionTypedCount(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReplay, storySegments, storyChapters, storyIllustrations]);
 
@@ -231,117 +272,65 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     }
   }, [isReplay, storySegments.length, currentIllustrationUrl]);
 
-  const { startCapture, stopCapture } = useAudioCapture();
+  // Prevent accidental page refresh or tab close during a live story session
+  useEffect(() => {
+    if (isReplaySession) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Most modern browsers will show a generic warning dialog.
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isReplaySession]);
+
+  const { startCapture, stopCapture, amplitude: micAmplitude } = useAudioCapture();
 
   // ── WebSocket message handler ────────────────────────────────────────────────
+  // Extracted into useStoryMessages — owns transcription accumulation state.
 
-  const handleMessage = useCallback(
-    (msg: WsServerMessage) => {
-      switch (msg.type) {
-        case "thinking":
-        case "tool_call":
-          setImageLoading(true);
-          setStoryBookState("IMAGE_LOADING");
-          break;
-
-        case "tool_result":
-          setImageLoading(false);
-          break;
-
-        case "transcription": {
-          // Accumulate WonderTale's conversational turns for the Discover panel.
-          // The main story text comes via accessibility_text (structured side-channel).
-          // Transcription is NOT shown in the main panel — it duplicates accessibility_text.
-          const text = msg.text?.trim();
-          if (!text) break;
-          currentTranscriptionRef.current += (currentTranscriptionRef.current ? " " : "") + text;
-          break;
-        }
-
-        case "turn_complete":
-          // Flush the accumulated conversational turn into the Discover list
-          if (currentTranscriptionRef.current) {
-            const captured = currentTranscriptionRef.current;
-            currentTranscriptionRef.current = "";
-            setTranscriptions((prev) => [...prev, captured]);
-          }
-          // storyDone is triggered by the slide auto-advance effect, not here.
-          break;
-
-        case "interrupted":
-          stopAudio();
-          setStoryBookState("NARRATING");
-          break;
-
-        case "illustration": {
-          // SessionContext already updates currentIllustrationUrl in AppContext.
-          // Also store the URL in the most recently started chapter so swipe
-          // navigation can restore the right image when the user browses back.
-          const ilUrl = msg.url ?? (msg.data ? msg.data : null);
-          if (ilUrl) {
-            setChapters((prev) => {
-              const updated = [...prev];
-              const idx = updated.length - 1; // latest chapter
-              updated[idx] = { ...updated[idx], illustrationUrl: ilUrl };
-              chaptersRef.current = updated;
-              return updated;
-            });
-          }
-          setImageLoading(false);
-          break;
-        }
-
-        case "accessibility_text": {
-          // Each segment becomes a new slide. Words are typed in the interval below.
-          const text = msg.text ?? "";
-          if (!text) break;
-          slidesRef.current = [...slidesRef.current, text];
-          setSlides((prev) => [...prev, text]);
-          hasContentRef.current = true;
-          setStoryBookState("NARRATING");
-          setImageLoading(false);
-          // Accumulate all segments for the Discover panel
-          setStorySegments((prev) => [...prev, text]);
-          // First segment also seeds the quick research fact
-          if (!currentResearchFact) {
-            setCurrentResearchFact(text);
-          }
-          break;
-        }
-
-        case "story_choices":
-          // Store AI choices — they surface through the Wand overlay, not automatically
-          setStoryChoices(msg.choices);
-          break;
-
-        case "quiz_data":
-          // Append new questions from each chapter — use ref to avoid stale closure
-          setQuizQuestions(quizQuestionsRef.current ? [...quizQuestionsRef.current, ...msg.questions] : msg.questions);
-          break;
-
-        case "subscription_info":
-          handleSubscriptionUpdate(msg as unknown as SubscriptionInfo);
-          break;
-
-        case "subscription_expired":
-          // Story session is still alive; UI can surface an upgrade prompt
-          console.warn("[WonderTale] Subscription expired during session");
-          break;
-
-        case "limit_reached":
-          console.warn("[WonderTale] Limit reached:", msg.limit_type, msg.message);
-          setImageLoading(false);
-          break;
-
-        case "error":
-          console.error("[WonderTale WS Error]", msg.message);
-          setImageLoading(false);
-          break;
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stopAudio, setStoryBookState, setCurrentResearchFact, setStorySegments, setStoryChoices, setQuizQuestions, currentResearchFact, handleSubscriptionUpdate],
-  );
+  const { handleMessage, transcriptions, lastTurnTranscription, clearTranscriptions } =
+    useStoryMessages({
+      slidesRef,
+      chaptersRef,
+      currentSlideIdxRef,
+      currentChapterIdxRef,
+      hasContentRef,
+      isPausedRef,
+      showInterruptionRef,
+      storyDoneRef,
+      showChapterTransitionTextRef,
+      savedLatestSlideIdxRef,
+      setSlides,
+      setCurrentSlideIdx,
+      setCurrentChapterIdx,
+      setTypedCount,
+      setChapters,
+      setIsPaused,
+      setShowInterruption,
+      setShowChoice,
+      setStoryDone,
+      setShowEndButton,
+      setImageLoading,
+      setChapterTransitionText,
+      setChapterTransitionTypedCount,
+      setShowChapterTransitionText,
+      isReplay,
+      currentResearchFact,
+      quizQuestions,
+      setStoryBookState,
+      setCurrentResearchFact,
+      setStorySegments,
+      setStoryChoices,
+      setQuizQuestions,
+      setActiveStoryRouteId,
+      stopAudio,
+      handleSubscriptionUpdate,
+      onFirstContent,
+    });
 
   // ── Register message handler — flush buffered events from transition screen ──
 
@@ -354,11 +343,19 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
   // ── Microphone for barge-in ──────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!isConnected || sessionMode !== "audio") return;
+    if (!isConnected || sessionMode !== "audio" || allChaptersDone) return;
     let active = true;
-    startCapture((chunk) => {
-      if (active) sendAudio(chunk);
-    }).catch(() => {
+    // bypassVAD: send continuous audio so the Gemini Live BIDI session stays alive
+    // during and after story narration (child is quiet while listening).
+    // Without this, client-side VAD drops all silence frames → server receives nothing
+    // → session becomes unresponsive once the narration turn completes.
+    // Echo cancellation suppresses the story playback from re-entering the mic.
+    startCapture(
+      (chunk) => {
+        if (active) sendAudio(chunk);
+      },
+      { bypassVAD: true },
+    ).catch(() => {
       // Microphone unavailable — story continues in listen-only mode
     });
     return () => {
@@ -366,7 +363,7 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       stopCapture();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConnected, sessionMode]);
+  }, [isConnected, sessionMode, allChaptersDone]);
 
   // ── Cleanup on unmount ───────────────────────────────────────────────────────
 
@@ -374,34 +371,9 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     return () => {
       stopCapture();
       setMessageHandler(null);
-      if (companionHintTimeoutRef.current !== null) {
-        window.clearTimeout(companionHintTimeoutRef.current);
-      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (!showDiscover || !quizQuestions || quizQuestions.length === 0 || isDiscoverQuestionAnswered) {
-      setDiscoverIdleStage("none");
-      setShowCompanionHint(false);
-      return;
-    }
-
-    discoverLastActivityRef.current = Date.now();
-    const timer = window.setInterval(() => {
-      const idleMs = Date.now() - discoverLastActivityRef.current;
-      if (idleMs >= DISCOVER_IDLE_REVEAL_MS) {
-        setDiscoverIdleStage("reveal");
-      } else if (idleMs >= DISCOVER_IDLE_HINT_MS) {
-        setDiscoverIdleStage("hint");
-      } else {
-        setDiscoverIdleStage("none");
-      }
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [showDiscover, quizQuestions, discoverQuestionIdx, isDiscoverQuestionAnswered]);
 
   // ── Word typing — advance typedCount at 120 ms/word ──────────────────────────
 
@@ -414,6 +386,15 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     }, WORD_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [isReplay]);
+
+  // ── Chapter transition transcription typewriter ─────────────────────────────
+  useEffect(() => {
+    if (!showChapterTransitionText) return;
+    const words = chapterTransitionText.split(/\s+/).filter(Boolean);
+    if (words.length === 0 || chapterTransitionTypedCount >= words.length) return;
+    const t = setTimeout(() => setChapterTransitionTypedCount((c) => c + 1), 65);
+    return () => clearTimeout(t);
+  }, [showChapterTransitionText, chapterTransitionText, chapterTransitionTypedCount]);
 
   // ── Slide auto-advance — fires when all words of the current slide are typed ──
 
@@ -453,17 +434,6 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     const t = setTimeout(() => setShowEndButton(true), 1800);
     return () => clearTimeout(t);
   }, [storyDone]);
-
-  // ── Wand invitation every 30s ────────────────────────────────────────────────
-
-  useEffect(() => {
-    if (isPaused || showInterruption || showChoice) return;
-    const t = setInterval(() => {
-      setWandInvitation(true);
-      setTimeout(() => setWandInvitation(false), 5000);
-    }, 30000);
-    return () => clearInterval(t);
-  }, [isPaused, showInterruption, showChoice]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
 
@@ -508,27 +478,27 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       hasContentRef.current = false;
       setStoryDone(false);
       setShowEndButton(false);
+      setShowChapterTransitionText(true);
+      setChapterTransitionText("");
+      setChapterTransitionTypedCount(0);
       setDiscoverQuestionIdx(0);
       setShowCompanionHint(false);
       setDiscoverIdleStage("none");
       setRevealAnswerSignal(0);
-      // Clear illustration canvas while new chapter loads
-      setCurrentIllustrationUrl(null);
       // Clear choices + segment context for the new branch.
       // Quiz questions intentionally NOT reset — they accumulate across chapters.
       setStorySegments([]);
       setStoryChoices(null);
       setCurrentResearchFact(null);
-      setTranscriptions([]);
-      currentTranscriptionRef.current = "";
+      clearTranscriptions();
 
       const direction = choice.story_direction || choice.description || choice.label;
 
-      if (isReplay) {
-        // ── Replay continuation ──────────────────────────────────────────────
-        // No active WS session exists in replay mode. Start a new text-mode
-        // session, inject prior story context so the backend treats this as
-        // a continuation, then fire STORY_CHOICE once the WS connects.
+      if (isReplay || !isConnected) {
+        // ── Replay / reconnect continuation ─────────────────────────────────
+        // No active WS session exists (replay mode or live session dropped).
+        // Start a new session, inject prior story context so the backend treats
+        // this as a continuation, then fire STORY_CHOICE once the WS connects.
         const chaptersDone = chaptersRef.current.length - 1; // all but the new one just pushed
         const totalSegments = slidesRef.current.length; // segments accumulated so far
         if (activeStoryRouteId) {
@@ -537,8 +507,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         // Flip to live mode so auto-advance, wand invitation, etc. activate.
         setIsReplaySession(false);
         // Start the session. SessionContext sees it's a resume and will automatically
-        // send STORY_CHOICE: {topic} after sending the resume context payload.
-        startSession(direction, "text");
+        // send STORY_CHOICE: {direction} after sending the resume context payload.
+        startSession(direction, sessionMode || "text");
       } else {
         // ── Live mode (normal path) ──────────────────────────────────────────
         // Send the story direction so the orchestrator calls generate_story
@@ -636,72 +606,15 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
   const ambientTheme: AmbientScene = "forest";
   const overlayActive = showInterruption || showChoice;
-  const activeDiscoverHint = showDiscover ? (quizQuestions?.[discoverQuestionIdx]?.hint ?? null) : null;
-  const activeDiscoverQuestion = showDiscover ? (quizQuestions?.[discoverQuestionIdx] ?? null) : null;
-  const activeDiscoverAnswer = activeDiscoverQuestion ? activeDiscoverQuestion.options[activeDiscoverQuestion.answer_idx] : null;
-  // Keep the bubble visible while the innocence animation plays even after
-  // isDiscoverQuestionAnswered becomes true (answer was just revealed).
-  const shouldShowCompanionBubble =
-    companionInnocence || (!!activeDiscoverHint && !isDiscoverQuestionAnswered && (showCompanionHint || discoverIdleStage !== "none"));
-
-  const randomizeHintLead = useCallback(() => {
-    setCompanionHintLead((prev) => {
-      const pool = COMPANION_HINT_LEADS.filter((p) => p !== prev);
-      if (pool.length === 0) return prev;
-      return pool[Math.floor(Math.random() * pool.length)];
-    });
-  }, []);
-
-  useEffect(() => {
-    if (shouldShowCompanionBubble && !wasShowingCompanionBubbleRef.current) {
-      randomizeHintLead();
-    }
-    wasShowingCompanionBubbleRef.current = shouldShowCompanionBubble;
-  }, [shouldShowCompanionBubble, randomizeHintLead]);
-
-  useEffect(() => {
-    if (shouldShowCompanionBubble) {
-      setCompanionWaveDone(false);
-    } else {
-      setCompanionWaveDone(true);
-    }
-  }, [shouldShowCompanionBubble]);
-
-  const markDiscoverActivity = useCallback(() => {
-    discoverLastActivityRef.current = Date.now();
-    setShowCompanionHint(false);
-    setDiscoverIdleStage("none");
-    if (companionHintTimeoutRef.current !== null) {
-      window.clearTimeout(companionHintTimeoutRef.current);
-      companionHintTimeoutRef.current = null;
-    }
-  }, []);
-
-  const handleCompanionTap = () => {
-    if (!activeDiscoverHint || isDiscoverQuestionAnswered) return;
-    discoverLastActivityRef.current = Date.now();
-    setDiscoverIdleStage("none");
-    randomizeHintLead();
-    setShowCompanionHint(true);
-    if (companionHintTimeoutRef.current !== null) {
-      window.clearTimeout(companionHintTimeoutRef.current);
-    }
-    companionHintTimeoutRef.current = window.setTimeout(() => {
-      setShowCompanionHint(false);
-      companionHintTimeoutRef.current = null;
-    }, 3800);
-  };
-
-  const handleRevealAnswer = () => {
-    setRevealAnswerSignal((prev) => prev + 1);
-    // Don't call markDiscoverActivity() — keeps the hint bubble open.
-    // The bubble closes when the innocence animation ends (onComplete below).
-    setCompanionInnocence(true);
-  };
-
+  const illustrationDimmed = showChoice;
+  const companionOverlayActive = showChoice;
   // Smooth progress across all slides + within the current slide
   const slideWords = slides[currentSlideIdx]?.split(/\s+/).filter(Boolean) ?? [];
   const isCurrentSlideTyping = typedCount < slideWords.length;
+  const isChapterTransitionActive = showChapterTransitionText && currentSlideIdx >= slides.length;
+  const transitionWords = chapterTransitionText.split(/\s+/).filter(Boolean);
+  const panelSlideText = isChapterTransitionActive ? chapterTransitionText : (slides[currentSlideIdx] ?? "");
+  const panelTypedCount = isChapterTransitionActive ? chapterTransitionTypedCount : typedCount;
   const progressPct = slides.length > 0 ? Math.min(100, ((currentSlideIdx + typedCount / Math.max(slideWords.length, 1)) / slides.length) * 100) : 0;
 
   // Real AI choices when available, generic fallbacks otherwise
@@ -709,6 +622,86 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
     { label: "Something surprising", description: "Take the story somewhere unexpected" },
     { label: "A quiet moment", description: "Slow down and explore the world" },
   ];
+  const hasQuizQuestions = (quizQuestions?.length ?? 0) > 0;
+  const showDiscoverButton = hasQuizQuestions;
+  // Mirror Story Complete timing: show wand only after all chapter segments finish.
+  const showWandButton = !overlayActive && showEndButton;
+  const canShowWand = canUseWand && !allChaptersDone && showWandButton;
+
+  // Invitation pulse should happen for a few seconds when a chapter finishes.
+  // Keep it independent from basic Wand visibility.
+  const prevInvitationGateRef = useRef(false);
+  useEffect(() => {
+    // Only pulse Wand when a LIVE chapter finishes; avoid pulsing immediately
+    // upon opening a replay where storyDone is true from the start.
+    const invitationGate = canShowWand && storyDone && !isReplay;
+    if (!invitationGate) {
+      prevInvitationGateRef.current = false;
+      setWandInvitation(false);
+      return;
+    }
+    const justAppeared = !prevInvitationGateRef.current;
+    prevInvitationGateRef.current = true;
+    if (!justAppeared) return;
+    setWandInvitation(true);
+    const t = setTimeout(() => setWandInvitation(false), 2800);
+    return () => clearTimeout(t);
+
+    //
+  }, [canShowWand, storyDone, isReplay]);
+
+  // Discover gets occasional random invitation pulses (separate from Wand).
+  // First pulse happens very quickly when button appears, subsequent pulses stagger.
+  const isFirstDiscoverPulseRef = useRef(true);
+  useEffect(() => {
+    if (!showDiscoverButton || showDiscover || overlayActive) {
+      setDiscoverInvitation(false);
+      return;
+    }
+    let inviteHideTimer: ReturnType<typeof setTimeout> | null = null;
+    let inviteShowTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      // First pulse happens after 1.2s in replay (gives entrance animation time), or 2-4s in live mode.
+      const delayMs = isFirstDiscoverPulseRef.current ? (isReplay ? 1200 : 2000 + Math.random() * 2000) : 15000 + Math.floor(Math.random() * 15000);
+
+      inviteShowTimer = setTimeout(() => {
+        if (cancelled) return;
+        // Mark first pulse as done ONLY when it actually fires.
+        // This survives React 18 StrictMode mount/unmount/remount cycles.
+        isFirstDiscoverPulseRef.current = false;
+
+        setDiscoverInvitation(true);
+        inviteHideTimer = setTimeout(() => {
+          if (cancelled) return;
+          setDiscoverInvitation(false);
+          scheduleNext();
+        }, 4200);
+
+        //
+      }, delayMs);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (inviteShowTimer) clearTimeout(inviteShowTimer);
+      if (inviteHideTimer) clearTimeout(inviteHideTimer);
+      setDiscoverInvitation(false);
+    };
+  }, [showDiscoverButton, showDiscover, overlayActive, isReplay]);
+
+  const validChapters = chapters.filter((ch, i) => ch.illustrationUrl !== null || i === 0);
+  const dotIndicatorTotal = validChapters.length;
+  let activeDotIndex = 1;
+  let validCount = 0;
+  for (let i = 0; i <= currentChapterIdx; i++) {
+    if (chapters[i].illustrationUrl !== null || i === 0) {
+      validCount++;
+      activeDotIndex = validCount;
+    }
+  }
 
   return (
     <div
@@ -726,17 +719,17 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
       {/* z1: Full-bleed illustration */}
       <StoryIllustrationLayer
         illustrationUrl={currentIllustrationUrl}
-        dimmed={overlayActive}
-        indicatorIndex={currentChapterIdx + 1}
-        indicatorTotal={chapters.length}
-        swipeable={chapters.length > 1}
+        dimmed={illustrationDimmed}
+        indicatorIndex={activeDotIndex}
+        indicatorTotal={dotIndicatorTotal}
+        swipeable={validChapters.length > 1}
       />
 
       {/* z5: Ambient particles */}
       <AmbientParticles theme={ambientTheme} count={30} />
 
       {/* Orbiting loading dots — shown in illustration area until first segment arrives */}
-      <AnimatePresence>
+      {/* <AnimatePresence>
         {slides.length === 0 && !isReplay && (
           <motion.div
             key="crystal"
@@ -756,161 +749,45 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             <StoryCrystal />
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence> */}
 
-      {/* z20: Companion Mini — 64px top-right, hides during overlays */}
-      <motion.div
-        style={{
-          position: "fixed",
-          top: "calc(16px + env(safe-area-inset-top))",
-          right: 16,
-          zIndex: (showDiscover ? "var(--wt-z-system)" : "var(--wt-z-companion)") as unknown as number,
-        }}
-        animate={{ scale: overlayActive ? 0 : 1, opacity: overlayActive ? 0 : 1 }}
-        transition={{ duration: 0.2 }}
-      >
-        <motion.div
-          style={{
-            position: "relative",
-          }}
-        >
-          <motion.button
-            whileTap={activeDiscoverHint ? { scale: 0.94 } : {}}
-            onClick={handleCompanionTap}
-            aria-label={activeDiscoverHint ? "Show quiz hint" : "Companion"}
-            style={{
-              all: "unset",
-              cursor: activeDiscoverHint ? "pointer" : "default",
-              display: "block",
-            }}
-            type="button"
-          >
-            <LottiePlayer
-              key={companionInnocence ? "innocence" : companionWaveDone ? "idle" : "hand-wave"}
-              src={companionInnocence ? mascotInnocenceUrl : companionWaveDone ? mascotIdleUrl : mascotHandWaveUrl}
-              loop={!companionInnocence && companionWaveDone}
-              autoplay
-              segment={companionInnocence ? [12, 192] : companionWaveDone ? [0, 108] : [0, 80]}
-              onComplete={
-                companionInnocence
-                  ? () => {
-                      setCompanionInnocence(false);
-                      setCompanionWaveDone(true); // return to idle, not hand-wave
-                      markDiscoverActivity(); // close the hint bubble
-                    }
-                  : !companionWaveDone
-                    ? () => setCompanionWaveDone(true)
-                    : undefined
-              }
-              style={{ width: 96, height: 96, transform: "scaleX(-1)" }}
-            />
-          </motion.button>
-          <AnimatePresence>
-            {shouldShowCompanionBubble && (
-              <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                transition={{ duration: 0.18 }}
-                style={{
-                  position: "absolute",
-                  top: "calc(100% - 38px)",
-                  right: "calc(100% - 10px)",
-                  width: "min(248px, calc(100vw - 44px))",
-                  padding: "10px 12px",
-                  borderRadius: "var(--wt-radius-md)",
-                  border: "1px solid var(--wt-accent-amber)",
-                  background: "var(--wt-bg-glass)",
-                  backdropFilter: "blur(8px)",
-                  color: "var(--wt-text-primary)",
-                  fontFamily: "var(--wt-font-primary)",
-                  fontSize: 12,
-                  lineHeight: 1.45,
-                  boxShadow: "0 8px 24px rgba(0,0,0,0.24)",
-                  zIndex: 2,
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    top: 12,
-                    right: -5,
-                    width: 12,
-                    height: 12,
-                    background: "var(--wt-bg-glass)",
-                    borderRight: "1px solid var(--wt-accent-amber)",
-                    borderTop: "1px solid var(--wt-accent-amber)",
-                    transform: "rotate(45deg)",
-                  }}
-                />
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <p style={{ margin: 0 }}>💡 {companionHintLead}</p>
-                  <p style={{ margin: 0 }}>{activeDiscoverHint}</p>
-                  {companionInnocence && activeDiscoverAnswer && (
-                    <motion.p
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25 }}
-                      style={{
-                        margin: 0,
-                        fontWeight: 600,
-                        color: "var(--wt-accent-gold)",
-                        fontSize: 13,
-                      }}
-                    >
-                      ✅ {activeDiscoverAnswer}
-                    </motion.p>
-                  )}
-                  {discoverIdleStage === "reveal" && !companionInnocence && (
-                    <motion.button
-                      whileHover={{ y: -1 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRevealAnswer();
-                      }}
-                      style={{
-                        alignSelf: "flex-end",
-                        height: 30,
-                        padding: "0 10px",
-                        borderRadius: "var(--wt-radius-full)",
-                        border: "1px solid rgba(139, 136, 152, 0.55)",
-                        background: "transparent",
-                        color: "var(--wt-text-secondary)",
-                        fontFamily: "var(--wt-font-primary)",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Reveal answer
-                    </motion.button>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
-      </motion.div>
+      {/* z20: Companion Mini — 96px top-right, stays visible during interruption */}
+      <CompanionCorner
+        overlayActive={companionOverlayActive}
+        showDiscover={showDiscover || showInterruption}
+        shouldShowCompanionBubble={shouldShowCompanionBubble}
+        activeDiscoverHint={activeDiscoverHint}
+        activeDiscoverAnswer={activeDiscoverAnswer}
+        companionHintLead={companionHintLead}
+        discoverIdleStage={discoverIdleStage}
+        handleCompanionTap={handleCompanionTap}
+        handleRevealAnswer={handleRevealAnswer}
+        markDiscoverActivity={markDiscoverActivity}
+        companionInnocence={companionInnocence}
+        setCompanionInnocence={setCompanionInnocence}
+      />
+
+      {/* z25: Thinking indicator — shown when agent is processing child's speech */}
+      <ThinkingPill isThinking={isThinking} isAgentSpeaking={isAgentSpeaking} overlayActive={overlayActive} />
 
       {/* z10: Story Text Panel — slide-based word typing */}
       <StoryTextPanel
-        isWaiting={slides.length === 0 && !isReplay}
-        currentSlideText={slides[currentSlideIdx] ?? ""}
+        isEmptyWaiting={(slides.length === 0 && !isReplay) || isChapterTransitionActive}
+        currentSlideText={panelSlideText}
         slideIndex={currentSlideIdx}
         totalSlides={slides.length}
-        typedCount={typedCount}
+        typedCount={panelTypedCount}
         progressPct={progressPct}
         isPaused={isPaused}
         showInterruption={showInterruption}
         showChoice={showChoice}
-        canNavigateSegments={(isReplay || storyDone) && slides.length > 1 && !isCurrentSlideTyping}
+        forceCursorVisible={isChapterTransitionActive}
+        canNavigateSegments={(isReplay || storyDone) && !isChapterTransitionActive && slides.length > 1 && !isCurrentSlideTyping}
         canGoPrevSegment={currentSlideIdx > 0}
         canGoNextSegment={currentSlideIdx < slides.length - 1}
         onPrevSegment={() => jumpToSlide(currentSlideIdx - 1)}
         onNextSegment={() => jumpToSlide(currentSlideIdx + 1)}
-        disableWordAnimation={isReplay || storyDone}
+        disableWordAnimation={isReplay || storyDone || (isChapterTransitionActive && transitionWords.length === 0)}
         onInteractionStart={() => {
           if (isReplay) setIsStoryPanelInteracting(true);
         }}
@@ -936,8 +813,12 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
         showEndButton={showEndButton}
         isReplayMode={isReplay}
         onStoryEnd={() => onStoryEnd(startedAsReplayRef.current)}
+        discoverInvitation={discoverInvitation}
         wandInvitation={wandInvitation}
-        canUseWand={canUseWand}
+        showDiscoverButton={showDiscoverButton}
+        showWandButton={showWandButton}
+        endButtonPrimary={allChaptersDone}
+        canUseWand={canUseWand && !allChaptersDone}
       />
 
       {/* z50: Discover Panel — story recap + real facts + interactive quiz */}
@@ -949,6 +830,8 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
             quizQuestions={quizQuestions}
             transcriptions={transcriptions}
             revealAnswerSignal={revealAnswerSignal}
+            quizProgress={quizProgress}
+            onQuizAnswer={handleQuizAnswer}
             onUserActivity={markDiscoverActivity}
             onActiveQuestionAnsweredChange={setIsDiscoverQuestionAnswered}
             onQuestionChange={(idx) => {
@@ -974,7 +857,15 @@ export default function LivingStorybookScreen({ onStoryEnd }: Props) {
 
       {/* z40: Interruption Overlay — wand tap, voice + choice cards */}
       <AnimatePresence>
-        {showInterruption && <InterruptionOverlay onDismiss={handleDismissInterruption} choices={activeChoices} onSelectChoice={handleSelectChoice} />}
+        {showInterruption && (
+          <InterruptionOverlay
+            onDismiss={handleDismissInterruption}
+            choices={activeChoices}
+            onSelectChoice={handleSelectChoice}
+            promptText={lastTurnTranscription}
+            micAmplitude={micAmplitude}
+          />
+        )}
       </AnimatePresence>
 
       {/* Crystalline loading indicator */}

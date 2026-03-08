@@ -20,11 +20,18 @@ Event stream emitted to client:
   {"type": "error", "message": "..."}                       — error
   {"type": "illustration", ...}                             — Phase 3: story illustration
   {"type": "accessibility_text", ...}                       — Phase 3: formatted segment
+  {"type": "session_timeout"}                               — session ended after 10 min
 
 Phase 3 additions:
 - Registers a per-session media queue for illustration + accessibility messages.
 - Sets current_session_id context var so tool functions can find the queue.
 - Runs a background drain_loop task that forwards media messages to the client.
+
+Hardening (Phase 6):
+- 10-minute wall-clock session timeout via session_timeout_task.
+- 120-second per-turn LLM timeout (hung Gemini call doesn't lock the session).
+- 90-second ws.receive() silence timeout (catches silent TCP disconnects).
+- drain_loop: breaks on repeated send failures + bounded queue size.
 """
 
 import asyncio
@@ -32,6 +39,7 @@ import json
 import logging
 import traceback
 import uuid
+from datetime import datetime, timezone
 from json import dumps as _json_dumps
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -40,13 +48,25 @@ from google.adk.agents.run_config import StreamingMode
 from google.genai import types
 
 from core import text_runner
+from db import get_db
 from sessions.context import current_session_id
 from sessions.helpers import apply_profile
 from sessions.media_queue import create_queue, destroy_queue, drain_loop
+from sessions.session_timeout import SESSION_TIMEOUT_SECONDS, session_timeout_task
+from subscriptions.models import TIER_CONFIG, SubscriptionTier
+from subscriptions.service import SubscriptionService
 
 logger = logging.getLogger(__name__)
 
 _SSE_RUN_CONFIG = RunConfig(streaming_mode=StreamingMode.SSE)
+
+# Per-turn LLM timeout: if a single run_async() call takes longer than this
+# the turn is abandoned and the client receives an error. The session continues.
+_TURN_TIMEOUT_SECONDS = 120
+
+# Silence timeout on ws.receive(): if the client sends nothing for this long
+# we assume the TCP connection died silently and end the session.
+_RECV_SILENCE_TIMEOUT = 90
 
 
 async def _stream_to_client(ws: WebSocket, user_id: str, session_id: str, content: types.Content) -> None:
@@ -114,9 +134,39 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
         drain_loop(session.id, ws.send_json)
     )
 
+    # ── Session timeout task ───────────────────────────────────────────────────
+    # Fires after SESSION_TIMEOUT_SECONDS; sends session_timeout to client and
+    # closes the WebSocket (which causes ws.receive() below to raise, ending the loop).
+    timeout_task = asyncio.create_task(
+        session_timeout_task(
+            send_fn=ws.send_json,
+            kill_fn=ws.close,
+            user_id=user_id,
+        )
+    )
+
     try:
         while True:
-            data = await ws.receive()
+            # ── Silence timeout on receive ─────────────────────────────
+            # If the client disappears without a TCP close (e.g. phone goes to sleep,
+            # network drops) ws.receive() will hang forever. Cap it so the session
+            # can eventually self-clean.
+            try:
+                data = await asyncio.wait_for(ws.receive(), timeout=_RECV_SILENCE_TIMEOUT)
+            except asyncio.TimeoutError:
+                # No message in _RECV_SILENCE_TIMEOUT seconds.
+                # Check if the WS is still alive by sending a lightweight ping.
+                try:
+                    await ws.send_json({"type": "ping"})
+                    # If the send succeeded, the client is probably still there
+                    # (just silent). Continue waiting.
+                    continue
+                except Exception:
+                    logger.info(
+                        "Silence timeout: client unreachable [user=%s] — ending session",
+                        user_id[:8],
+                    )
+                    break
 
             if data.get("type") == "websocket.disconnect":
                 break
@@ -129,10 +179,66 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
 
             if msg_type == "profile":
                 logger.info("Profile received [user=%s]", user_id[:8])
+
+                # ── Early limit check ─────────────────────────────────────────
+                # Check daily story limit BEFORE starting any LLM calls so that
+                # we don't waste API budget on research + story generation when
+                # the user is already at their daily cap.
+                _limit_hit = False
+                is_resume = bool(msg.get("is_resume"))
+                try:
+                    if not is_resume:
+                        async with get_db() as sub_db:
+                            sub = await SubscriptionService.get_or_create_trial(sub_db, user_id)
+                            if sub is not None:
+                                tier = SubscriptionTier(sub.tier)
+                                max_stories = TIER_CONFIG[tier]["max_stories_per_day"]
+                                # Reset check: if it's a new UTC day the counter would
+                                # be reset by check_and_consume_story — treat as available.
+                                now = datetime.now(timezone.utc)
+                                reset_at = sub.stories_reset_at.replace(tzinfo=timezone.utc)
+                                already_reset = now.date() > reset_at.date()
+                                if not already_reset and sub.stories_used_today >= max_stories:
+                                    logger.info(
+                                        "Early limit check: daily story limit reached [user=%s used=%d max=%d]",
+                                        user_id[:8], sub.stories_used_today, max_stories,
+                                    )
+                                    await ws.send_json({
+                                        "type": "limit_reached",
+                                        "limit_type": "stories",
+                                        "message": "You've reached your daily story limit. Come back tomorrow!",
+                                    })
+                                    _limit_hit = True
+                    else:
+                        logger.info(
+                            "Skipping daily story pre-check for resumed text continuation [user=%s]",
+                            user_id[:8],
+                        )
+                except Exception as e:
+                    logger.warning("Early limit pre-check failed (non-fatal): %s", e)
+
+                if _limit_hit:
+                    # End the session immediately — no point holding an API slot
+                    # or letting the LLM greet the child when no stories remain.
+                    logger.info("Ending session due to story limit [user=%s]", user_id[:8])
+                    break
+
                 profile_content = apply_profile(session, msg, live_queue=None)
                 if profile_content:
                     try:
-                        await _stream_to_client(ws, user_id, session.id, profile_content)
+                        await asyncio.wait_for(
+                            _stream_to_client(ws, user_id, session.id, profile_content),
+                            timeout=_TURN_TIMEOUT_SECONDS,
+                        )
+                    except asyncio.TimeoutError:
+                        logger.warning(
+                            "Profile greeting LLM timeout after %ds [user=%s]",
+                            _TURN_TIMEOUT_SECONDS, user_id[:8],
+                        )
+                        await ws.send_json({
+                            "type": "error",
+                            "message": "Response timed out — please try again.",
+                        })
                     except Exception as e:
                         logger.error("Profile greeting error: %s\n%s", e, traceback.format_exc())
                 continue
@@ -174,16 +280,43 @@ async def text_mode_session(ws: WebSocket, user_id: str, session) -> None:
             )
 
             try:
-                await _stream_to_client(ws, user_id, session.id, content)
+                await asyncio.wait_for(
+                    _stream_to_client(ws, user_id, session.id, content),
+                    timeout=_TURN_TIMEOUT_SECONDS,
+                )
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "LLM turn timeout after %ds [user=%s]",
+                    _TURN_TIMEOUT_SECONDS, user_id[:8],
+                )
+                try:
+                    await ws.send_json({
+                        "type": "error",
+                        "message": "Response timed out — please try again.",
+                    })
+                    await ws.close(code=1011, reason="Timeout")
+                except Exception:
+                    pass
             except Exception as e:
                 logger.error("run_async error: %s\n%s", e, traceback.format_exc())
-                await ws.send_json({"type": "error", "message": str(e)})
+                try:
+                    await ws.send_json({"type": "error", "message": str(e)})
+                    await ws.close(code=1011, reason="Internal Error")
+                except Exception:
+                    pass
 
     except WebSocketDisconnect:
         logger.info("Client disconnected [user=%s]", user_id[:8])
     except Exception as e:
         logger.error("Session error [user=%s]: %s\n%s", user_id[:8], e, traceback.format_exc())
     finally:
+        # Cancel the timeout task if the session ended naturally before the timer fired.
+        timeout_task.cancel()
+        try:
+            await timeout_task
+        except asyncio.CancelledError:
+            pass
+
         destroy_queue(session.id)
         media_task.cancel()
         try:

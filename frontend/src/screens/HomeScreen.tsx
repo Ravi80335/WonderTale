@@ -11,7 +11,10 @@ import { useApp } from "../context/AppContext";
 
 import { getGreeting, STARS, pickRandomSuggestions } from "./home/constants";
 import type { MascotAnim, Suggestion } from "./home/types";
+import type { RecentStory } from "../types";
 import { fetchSuggestions } from "../lib/suggestionsApi";
+import { getStoryDetails } from "../lib/api";
+import { pickRenderableMediaUrl } from "../lib/media";
 import HomeHeader from "./home/HomeHeader";
 import RecentStoriesRow from "./home/RecentStoriesRow";
 import MascotDisplay from "./home/MascotDisplay";
@@ -39,8 +42,23 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export default function HomeScreen() {
-  const { profile } = useAuth();
-  const { recentStories, setScreen, setCurrentStoryTopic, setLibrarySlideDirection } = useApp();
+  const { profile, userId } = useAuth();
+  const {
+    recentStories,
+    setScreen,
+    setCurrentStoryTopic,
+    setLibrarySlideDirection,
+    setStorySegments,
+    setStoryChoices,
+    setQuizQuestions,
+    setCurrentResearchFact,
+    setCurrentIllustrationUrl,
+    setIsReplaySession,
+    setActiveStoryRouteId,
+    setStoryIllustrations,
+    setStoryChapters,
+    setReplaySource,
+  } = useApp();
 
   // ── Suggestion cycling ────────────────────────────────────────────────────
   const [suggIdx, setSuggIdx] = useState(0);
@@ -57,6 +75,13 @@ export default function HomeScreen() {
   const [textInput, setTextInput] = useState("");
 
   const greeting = useMemo(() => getGreeting(profile.name || "friend"), [profile.name]);
+  const homeRecentStories = useMemo(
+    () =>
+      [...recentStories]
+        .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
+        .slice(0, 5),
+    [recentStories],
+  );
 
   // Load dynamic suggestions from the scheduler API on mount
   useEffect(() => {
@@ -110,6 +135,44 @@ export default function HomeScreen() {
     setScreen("VOICE_INPUT");
   };
 
+  const handleReplayFromRecent = useCallback(
+    async (story: RecentStory) => {
+      if (!userId || !story.id) return;
+      try {
+        const details = await getStoryDetails(userId, story.id);
+        setStorySegments(details.segments);
+        setStoryChoices(details.choices.length > 0 ? details.choices : null);
+        setQuizQuestions(details.quiz.length > 0 ? details.quiz : null);
+        setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
+        setStoryIllustrations(details.illustrations ?? []);
+        setStoryChapters(details.chapters ?? []);
+        setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], story.thumbnailUrl));
+        setCurrentStoryTopic(story.title);
+        setActiveStoryRouteId(story.id);
+        setReplaySource("home");
+        setIsReplaySession(true);
+        setScreen("LIVING_STORYBOOK");
+      } catch (e) {
+        console.error("Failed to load full story details", e);
+      }
+    },
+    [
+      userId,
+      setStorySegments,
+      setStoryChoices,
+      setQuizQuestions,
+      setCurrentResearchFact,
+      setStoryIllustrations,
+      setStoryChapters,
+      setCurrentIllustrationUrl,
+      setCurrentStoryTopic,
+      setActiveStoryRouteId,
+      setReplaySource,
+      setIsReplaySession,
+      setScreen,
+    ],
+  );
+
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <>
@@ -156,7 +219,7 @@ export default function HomeScreen() {
         >
           <HomeHeader greeting={greeting} name={profile.name || "friend"} />
 
-          <RecentStoriesRow stories={recentStories} />
+          <RecentStoriesRow stories={homeRecentStories} onStorySelect={handleReplayFromRecent} />
 
           {/* Flex spacer — pushes Ideas section to bottom of available space */}
           <div style={{ flex: 1 }} />

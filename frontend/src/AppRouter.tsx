@@ -24,6 +24,8 @@ export default function AppRouter() {
     librarySlideDirection,
     setLibrarySlideDirection,
     setIsReplaySession,
+    replaySource,
+    setReplaySource,
     setActiveStoryRouteId,
   } = useApp();
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
@@ -184,6 +186,8 @@ export default function AppRouter() {
               setCurrentStoryTopic={setCurrentStoryTopic}
               setScreen={setScreen}
               setIsReplaySession={setIsReplaySession}
+              replaySource={replaySource}
+              setReplaySource={setReplaySource}
               setActiveStoryRouteId={setActiveStoryRouteId}
               setLibrarySlideDirection={setLibrarySlideDirection}
               performCurtainTransition={performCurtainTransition}

@@ -90,6 +90,8 @@ export type WordEmotion =
   | 'wonder'
   | 'fact'
   | 'action'
+  | 'emphasis'
+  | 'quoted'
   | null;
 
 export type AmbientScene =
@@ -117,6 +119,10 @@ export interface WsTranscriptionMessage {
   type: 'transcription';
   text: string;
   partial?: boolean;
+}
+export interface WsUserTranscriptionMessage {
+  type: "user_transcription";
+  text: string;
 }
 export interface WsTurnCompleteMessage { type: 'turn_complete' }
 export interface WsInterruptedMessage  { type: 'interrupted' }
@@ -176,12 +182,25 @@ export interface WsLimitReachedMessage {
   limit_type: "stories" | "illustrations";
   message: string;
 }
+export interface WsStoryIdMessage {
+  type: "story_id";
+  story_id: string;
+}
+
+export interface QuizProgressEntry {
+  question_idx: number;
+  selected_idx: number;
+  is_correct: boolean;
+  revealed: boolean;
+  answered_at: string | null;
+}
 
 export type WsServerMessage =
   | WsThinkingMessage
   | WsToolCallMessage
   | WsToolResultMessage
   | WsTranscriptionMessage
+  | WsUserTranscriptionMessage
   | WsTurnCompleteMessage
   | WsInterruptedMessage
   | WsSessionResumptionMessage
@@ -192,7 +211,8 @@ export type WsServerMessage =
   | WsQuizDataMessage
   | WsSubscriptionInfoMessage
   | WsSubscriptionExpiredMessage
-  | WsLimitReachedMessage;
+  | WsLimitReachedMessage
+  | WsStoryIdMessage;
 
 // Outgoing client messages
 export interface WsTextMessage {
@@ -201,6 +221,9 @@ export interface WsTextMessage {
 }
 export interface WsProfileMessage {
   type: "profile";
+  is_resume?: boolean;
+  /** Story topic for fresh sessions — backend uses it to skip the greeting loop. */
+  pending_topic?: string;
   profile: {
     name: string;
     age: number;
@@ -209,6 +232,16 @@ export interface WsProfileMessage {
   };
 }
 export type WsClientMessage = WsTextMessage | WsProfileMessage;
+
+// ─────────────────────────────────
+// Story Chapter / Slide Tracking
+// ─────────────────────────────────
+
+/** Marks the start of a story chapter in the flat slides array. */
+export interface ChapterData {
+  startSlideIdx: number;
+  illustrationUrl: string | null;
+}
 
 // ─────────────────────────────────
 // Story Session

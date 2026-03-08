@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
@@ -187,3 +188,24 @@ class QuizQuestions(Base):
     )
 
     story: Mapped["Story"] = relationship("Story", back_populates="quiz")
+
+
+# ── Quiz Progress ─────────────────────────────────────────────────────────────
+
+class QuizProgress(Base):
+    __tablename__ = "quiz_progress"
+    __table_args__ = (
+        UniqueConstraint("story_id", "question_idx", name="uq_quiz_progress_story_question"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    story_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    question_idx: Mapped[int] = mapped_column(Integer, nullable=False)
+    selected_idx: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    revealed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    answered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now()
+    )

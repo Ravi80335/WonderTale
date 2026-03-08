@@ -1,10 +1,10 @@
 # ✨ WonderTale
 
-**AI storytelling companion for neurodiverse children** — powered by Gemini Live API, Google ADK, and Google Cloud.
+**AI storytelling companion for children, designed with neurodiversity in mind** — powered by Gemini Live API, Google ADK, and Google Cloud.
 
-A child speaks a topic, and WonderTale researches real facts, weaves them into a personalized adventure where the child is the hero, generates custom illustrations, narrates with expressive character voices, and displays accessibility-formatted text — all in real-time through a continuous voice conversation.
+> A child speaks a topic — WonderTale researches real facts, weaves a personalized adventure, illustrates it, and narrates with expressive voices, all in real-time.
 
-> Built for the **Gemini Live Agent Challenge** on Devpost.
+Built for the **Gemini Live Agent Challenge** on Devpost.
 
 ---
 
@@ -37,32 +37,37 @@ The session handler runs **three concurrent coroutines** per WebSocket connectio
 | ----------------- | ------------------------------------------------------------------- | ----------------------------------------- |
 | **Voice**         | Gemini Live API (`gemini-2.5-flash-native-audio-preview`)           | Bidirectional audio with affective dialog |
 | **Orchestration** | Google ADK                                                          | Multi-agent pipeline coordination         |
-| **Images**        | Gemini Image Generation (`gemini-2.0-flash-preview-image-generation`) | Per-scene illustrations                 |
+| **Images**        | Gemini Image Generation (`gemini-2.5-flash-image`) | Per-scene illustrations                 |
 | **Delivery**      | Google Cloud Run                                                    | Serverless WebSocket hosting              |
 | **Persistence**   | PostgreSQL (asyncpg + SQLAlchemy)                                   | Story library, profiles, subscriptions   |
 | **Storage**       | Cloudflare R2 (S3-compatible)                                       | Illustration image hosting               |
 
 ---
 
-## Quick Start
+## Quick Start (Judges / Reviewers)
+
+> **Fastest path:** You only need a [Google AI API key](https://aistudio.google.com/apikey) to run the full experience locally. No database, no cloud storage, no billing plan required — the app gracefully degrades when optional services are absent.
 
 ### Prerequisites
 
-- Python 3.11+
-- Node.js 18+
-- [Google AI API Key](https://aistudio.google.com/apikey)
-  - Blaze billing plan required for image generation; set `MOCK_IMAGES=true` to skip during local dev
-- PostgreSQL (optional — app runs without it using localStorage-only mode)
+| Requirement | Version | Notes |
+|---|---|---|
+| Python | 3.11+ | `python --version` to verify |
+| Node.js | 18+ | `node --version` to verify |
+| Google AI API Key | — | Free tier at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 
-### 1. Backend
+**Optional** (not needed for local demo):
+- PostgreSQL — enables story library persistence (without it, stories live in browser localStorage)
+- Cloudflare R2 — enables CDN image hosting (without it, illustrations are sent inline as base64)
+- Blaze billing plan — enables real Gemini image generation (without it, set `MOCK_IMAGES=true` for colorful placeholder illustrations)
+
+### Step 1 — Backend
 
 ```bash
 cd WonderTale
 
-# Create virtual environment (first time)
+# Create and activate virtual environment
 python -m venv .venv
-
-# Activate
 # Windows:
 .venv\Scripts\activate
 # macOS/Linux:
@@ -73,36 +78,80 @@ pip install -r requirements.txt
 
 # Configure environment
 cp .env.example .env
-# Edit .env — at minimum set GOOGLE_API_KEY
-# Set MOCK_IMAGES=true for local dev without Blaze billing
+```
 
-# Run database migrations (if DATABASE_URL is set)
-alembic upgrade head
+Edit `.env` — set these two values:
+```env
+GOOGLE_API_KEY=your-key-here
+MOCK_IMAGES=true          # Skip Blaze billing; remove this line if you have a paid API key
+```
 
-# Run server
+Start the server:
+```bash
 uvicorn main:app --reload --port 8000
 ```
 
-### 2. Frontend
+You should see:
+```
+WonderTale server starting [log_level=INFO]
+Initializing database...
+Database disabled (no DATABASE_URL configured) — using localStorage-only mode
+INFO:     Uvicorn running on http://0.0.0.0:8000
+```
 
+### Step 2 — Frontend
+
+In a **second terminal**:
 ```bash
-cd frontend
+cd WonderTale/frontend
 
-# Install dependencies (first time)
+# Install dependencies
 npm install
 
-# Run dev server
+# Start dev server
 npm run dev
 ```
 
-### 3. Use
+You should see:
+```
+VITE v7.x.x  ready in Xms
+➜  Local:   http://localhost:5173/
+```
 
-1. Open **http://localhost:5173**
-2. Complete onboarding — name, age, interests, accessibility preferences, companion name
-3. Tap the mic to start a voice session — or type in the text box
-4. Ask about anything: _"Tell me about volcanoes!"_
-5. Watch illustrations appear as the story unfolds
-6. Use the **Wand** button to steer the story; **Discover** to review facts and take a quiz
+### Step 3 — Try It
+
+1. Open **http://localhost:5173** in Chrome (recommended for Web Audio API support)
+2. Complete onboarding — enter a name, age, interests, accessibility preferences, and companion name
+3. On the home screen, tap a suggestion or type your own topic
+4. Watch the story flow:
+   - **Researching** indicator appears → Research Agent queries Google Search for real facts
+   - **Writing** indicator → Story Architect weaves facts into a personalized adventure
+   - **Illustration** fades in as the background → AI-generated (or placeholder) scene art
+   - **Text** appears with word-by-word reveal → accessibility-formatted story paragraphs
+   - **Choices** appear at the bottom → two AI-generated narrative branches
+   - **Discover panel** (tap the book icon) → recap facts + comprehension quiz
+5. Pick a choice to continue to the next chapter — the cycle repeats
+
+### Audio Mode (Optional)
+
+To enable live voice conversation with the Gemini Live API:
+
+```env
+AUDIO_MODE=true
+```
+
+This uses `gemini-2.5-flash-native-audio-preview` for bidirectional audio streaming. The child speaks naturally, the AI narrates with the Aoede voice, and barge-in (interruption) is supported. Requires a microphone and Chrome.
+
+### Troubleshooting
+
+| Issue | Fix |
+|---|---|
+| `GOOGLE_API_KEY` error on startup | Verify your key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| No illustrations appearing | Set `MOCK_IMAGES=true` in `.env` if you don't have a Blaze billing plan |
+| WebSocket connection refused | Ensure the backend is running on port 8000; check `frontend/.env` has `VITE_WS_URL="ws://localhost:8000/ws/session"` |
+| `ModuleNotFoundError` | Ensure virtualenv is activated: `which python` should point to `.venv/` |
+| Port 8000 already in use | `uvicorn main:app --reload --port 8001` and update `frontend/.env` accordingly |
+| Database warnings | Expected if `DATABASE_URL` is not set — the app falls back to localStorage mode |
 
 ---
 
@@ -112,7 +161,7 @@ npm run dev
 | -------- | ------- | ----------- |
 | `GOOGLE_API_KEY` | — | Gemini API key (**required**) |
 | `AUDIO_MODE` | `false` | `true` = native Gemini Live audio; `false` = text debug mode |
-| `IMAGE_MODEL` | `gemini-2.0-flash-preview-image-generation` | Image generation model |
+| `IMAGE_MODEL` | `gemini-2.5-flash-image` | Image generation model |
 | `MOCK_IMAGES` | `false` | `true` = colourful placeholder PNGs, no API call |
 | `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `DATABASE_URL` | — | PostgreSQL asyncpg URL — if unset, app uses localStorage only |
@@ -263,7 +312,8 @@ WonderTale/
 | Query param | `user_id=<uuid>`, `mode=audio\|text`, `resume_token=<token>` |
 | Binary | Raw PCM audio (16kHz, 16-bit, mono) |
 | JSON | `{ type: "text", text: "..." }` |
-| JSON | `{ type: "profile", profile: { name, age, interests, accessibility } }` |
+| JSON | `{ type: "profile", profile: { name, age, interests, accessibility }, is_resume? }` |
+| JSON | `{ type: "story_resume", story_id, chapters_done, total_segments }` — restore chapter tracker on resume |
 
 ### Server → Client
 
@@ -273,7 +323,7 @@ WonderTale/
 | `thinking` | Agent is processing |
 | `tool_call` | `{ name }` — tool invocation started |
 | `tool_result` | `{ name }` — tool completed |
-| `transcription` | `{ text, partial? }` — agent speech transcript |
+| `transcription` | `{ text }` — agent speech transcript (finished utterances only; no partials) |
 | `turn_complete` | Agent turn finished |
 | `interrupted` | Barge-in detected; audio cancelled |
 | `session_resumption` | `{ token }` — save for reconnect |
@@ -325,7 +375,7 @@ WonderTale/
 | Agent framework | Google ADK |
 | AI — Voice | `gemini-2.5-flash-native-audio-preview-12-2025` |
 | AI — Text / Story | `gemini-2.5-flash` |
-| AI — Images | `gemini-2.0-flash-preview-image-generation` |
+| AI — Images | `gemini-2.5-flash-image` |
 | Database | PostgreSQL (asyncpg + SQLAlchemy async) |
 | Migrations | Alembic |
 | Image storage | Cloudflare R2 (boto3 S3-compatible) |

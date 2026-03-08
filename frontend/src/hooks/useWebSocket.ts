@@ -4,7 +4,7 @@ import { useRef, useState, useCallback } from 'react';
 import { useAuth } from "../context/AuthContext";
 import type { WsServerMessage, WsClientMessage } from "../types";
 
-const WS_URL = "ws://localhost:8000/ws/session";
+const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/session";
 
 export interface UseWebSocketOptions {
   onAudioData?: (pcm: ArrayBuffer) => void;
@@ -68,6 +68,7 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
         if (event.data instanceof ArrayBuffer) {
           // Binary = PCM audio (24kHz, 16-bit, mono) — pipe to audio playback
           setIsAgentSpeaking(true);
+          setIsThinking(false); // Agent started speaking — clear thinking indicator
           onAudioDataRef.current?.(event.data);
           return;
         }
@@ -76,6 +77,12 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
 
           // Update derived state
           switch (msg.type) {
+            case "user_transcription":
+              // User just spoke in audio mode — agent is now processing their input.
+              // Show thinking indicator until agent starts generating audio (binary
+              // frame above clears isThinking) or transcription arrives.
+              setIsThinking(true);
+              break;
             case "thinking":
             case "tool_call":
               setIsThinking(true);
@@ -83,11 +90,16 @@ export function useWebSocket(options?: UseWebSocketOptions): WebSocketHook {
             case "tool_result":
               setIsThinking(false);
               break;
+            case "transcription":
+              // Agent finished an utterance — no longer in a thinking state
+              setIsThinking(false);
+              break;
             case "turn_complete":
               setIsThinking(false);
               setIsAgentSpeaking(false);
               break;
             case "interrupted":
+              setIsThinking(false);
               setIsAgentSpeaking(false);
               break;
           }

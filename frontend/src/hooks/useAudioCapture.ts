@@ -5,8 +5,10 @@ import { useRef, useState, useCallback } from 'react';
 
 // ── VAD constants ─────────────────────────────────────────────────────────────
 // amplitude is mean-absolute Float32 (0–1) from the worklet.
-// Room noise is ~0.001–0.005; quiet speech starts around 0.01–0.02.
-const SILENCE_THRESHOLD = 0.01;
+// Room noise is ~0.001–0.010; quiet speech starts around 0.015–0.025.
+// Threshold raised to 0.02 to filter ambient noise (fan, HVAC, room tone)
+// that would otherwise continuously saturate the upstream at ~30 KB/s.
+const SILENCE_THRESHOLD = 0.02;
 // How long to keep sending after speech drops below threshold (ms).
 // Prevents clipping word endings and inter-word silences.
 const SPEECH_HOLD_MS = 400;
@@ -14,7 +16,7 @@ const SPEECH_HOLD_MS = 400;
 export interface AudioCaptureHook {
   isCapturing: boolean;
   amplitude: number; // 0–1, for waveform visualisation
-  startCapture: (onChunk: (chunk: ArrayBuffer) => void) => Promise<void>;
+  startCapture: (onChunk: (chunk: ArrayBuffer) => void, opts?: { bypassVAD?: boolean }) => Promise<void>;
   stopCapture: () => void;
 }
 
@@ -26,7 +28,7 @@ export function useAudioCapture(): AudioCaptureHook {
   const [isCapturing, setIsCapturing] = useState(false);
   const [amplitude, setAmplitude] = useState(0);
 
-  const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void) => {
+  const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void, opts?: { bypassVAD?: boolean }) => {
     if (isCapturing) return;
 
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -53,6 +55,15 @@ export function useAudioCapture(): AudioCaptureHook {
     workletNode.port.onmessage = (e: MessageEvent) => {
       const { pcm, amplitude: amp } = e.data as { pcm: ArrayBuffer; amplitude: number };
       setAmplitude(amp);
+
+      // bypassVAD: send every frame so the Gemini Live server stays alive and
+      // its own server-side VAD can detect when the user starts speaking.
+      // Use this in VoiceInputScreen where continuous audio is needed to keep
+      // the BIDI session open; omit it in LivingStorybookScreen (barge-in only).
+      if (opts?.bypassVAD) {
+        onChunk(pcm);
+        return;
+      }
 
       const now = Date.now();
       if (amp >= SILENCE_THRESHOLD) {

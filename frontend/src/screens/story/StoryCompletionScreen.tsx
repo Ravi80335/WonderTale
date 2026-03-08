@@ -5,12 +5,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import StarField from '../../components/StarField';
-import CompanionPlaceholder from '../../components/CompanionPlaceholder';
+import LottiePlayer from "../../components/LottiePlayer";
 import ConstellationCanvas from '../../components/ConstellationCanvas';
 import { useApp } from '../../context/AppContext';
 import type { RecentStory } from '../../types';
 import { listStories } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
+import mascotJoyUrl from "../../assets/lottie/mascot_joy.lottie?url";
+import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 
 type CompletionPhase =
   | "SKY_FORMING" // 0–1500ms: sky fades in, existing constellation draws
@@ -30,6 +32,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
   const [phase, setPhase] = useState<CompletionPhase>("SKY_FORMING");
   const [newStory, setNewStory] = useState<RecentStory | null>(null);
   const [transitionState, setTransitionState] = useState<"IDLE" | "RESTARTING">("IDLE");
+  const [mascotJoyDone, setMascotJoyDone] = useState(false);
 
   // Load newest story from API on mount
   useEffect(() => {
@@ -65,6 +68,49 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
 
   // recentStories from context — refreshed after addStory
   const stories = useMemo(() => recentStories, [recentStories]);
+  const completionMessage = useMemo(() => {
+    const name = profile.name || "friend";
+    const hour = new Date().getHours();
+    const seed = ((topic || "").length + name.length) % 3;
+
+    if (hour >= 5 && hour < 12) {
+      const options = [
+        `What a beautiful morning adventure, ${name}!`,
+        `You built a wonderful story to start the day, ${name}!`,
+        `Your story spark is shining bright this morning, ${name}!`,
+      ];
+      return options[seed];
+    }
+
+    if (hour >= 12 && hour < 17) {
+      const options = [`That was an amazing adventure, ${name}!`, `You just created something magical, ${name}!`, `What a fantastic story journey, ${name}!`];
+      return options[seed];
+    }
+
+    if (hour >= 17 && hour < 21) {
+      const options = [
+        `What a cozy evening story, ${name}!`,
+        `You ended the day with a beautiful adventure, ${name}!`,
+        `That was a magical evening tale, ${name}!`,
+      ];
+      return options[seed];
+    }
+
+    const options = [
+      `What a dreamy story before rest, ${name}!`,
+      `You created a gentle late-night adventure, ${name}!`,
+      `That was a lovely story to wind down, ${name}!`,
+    ];
+    return options[seed];
+  }, [profile.name, topic]);
+  const sleepButtonText = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 17) return "Back to Home 🌅";
+    if (hour >= 17 && hour < 21) return "Take a Break 🌆";
+    return "Time to Sleep 🌙";
+  }, []);
+
+  const completionThumb = newStory?.thumbnailUrl ?? newStory?.thumbnailBase64 ?? currentIllustrationUrl ?? null;
 
   const handleAnotherStory = () => {
     if (transitionState !== "IDLE") return;
@@ -150,7 +196,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
               lineHeight: 1.35,
             }}
           >
-            We made something beautiful tonight! ✨
+            {completionMessage} ✨
           </motion.p>
         )}
       </AnimatePresence>
@@ -179,9 +225,15 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
               initial={{ y: 140, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ type: "spring", stiffness: 160, damping: 18 }}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center" }}
+              style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", width: "100%" }}
             >
-              <CompanionPlaceholder state="excited" size={150} />
+              <LottiePlayer
+                src={mascotJoyDone ? mascotIdleUrl : mascotJoyUrl}
+                loop={mascotJoyDone}
+                autoplay
+                onComplete={!mascotJoyDone ? () => setMascotJoyDone(true) : undefined}
+                style={{ width: 150, height: 150 }}
+              />
             </motion.div>
           )}
         </AnimatePresence>
@@ -213,14 +265,14 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                   height: 64,
                   borderRadius: "var(--wt-radius-md)",
                   flexShrink: 0,
-                  background: currentIllustrationUrl ? `url(${currentIllustrationUrl}) center/cover` : "var(--wt-gradient-dusk)",
+                  background: completionThumb ? `url(${completionThumb}) center/cover` : "var(--wt-gradient-dusk)",
                   boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                {!currentIllustrationUrl && <span style={{ fontSize: 24 }}>✨</span>}
+                {!completionThumb && <span style={{ fontSize: 24 }}>✨</span>}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p
@@ -235,10 +287,10 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {topic || "A Magical Adventure"}
+                  {newStory?.title || topic || "A Magical Adventure"}
                 </p>
                 <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 4 }}>
-                  {profile.interests.slice(0, 2).map((t: string) => (
+                  {(newStory?.themes ?? []).slice(0, 2).map((t: string) => (
                     <span
                       key={t}
                       style={{
@@ -256,10 +308,10 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                     </span>
                   ))}
                 </div>
-                <div style={{ display: "flex", gap: 12 }}>
-                  <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>📚 3 facts</span>
-                  <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>⏱️ 12 min</span>
-                </div>
+                {/* <div style={{ display: "flex", gap: 12 }}>
+                  <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>📚 {resolvedFactsCount} facts</span>
+                  <span style={{ fontSize: 11, color: "var(--wt-text-muted)", fontFamily: "var(--wt-font-primary)" }}>⏱️ {estimatedMinutes} min</span>
+                </div> */}
               </div>
             </motion.div>
           )}
@@ -311,7 +363,7 @@ export default function StoryCompletionScreen({ topic, onAnotherStory, onSleep }
                   cursor: "pointer",
                 }}
               >
-                Time to Sleep 🌙
+                {sleepButtonText}
               </motion.button>
             </motion.div>
           )}

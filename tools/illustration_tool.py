@@ -7,7 +7,7 @@ results are pushed directly to the client via the per-session media queue
 rather than returned to the Orchestrator.
 
 Image generation model is configured via IMAGE_MODEL env var.
-Default: gemini-2.0-flash-preview-image-generation
+Default: gemini-2.5-flash-image
 
 Set MOCK_IMAGES=true to skip the Gemini API and return a colourful placeholder
 PNG generated entirely in Python (no extra dependencies). Useful for local dev
@@ -25,7 +25,7 @@ from storage import r2
 from sessions.context import current_user_id, current_story_id
 from sessions.media_queue import push
 
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gemini-2.0-flash-preview-image-generation")
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gemini-2.5-flash-image")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 MOCK_IMAGES = os.getenv("MOCK_IMAGES", "false").lower() in ("1", "true", "yes")
 
@@ -39,7 +39,7 @@ _MOCK_COLOURS = [
 ]
 
 
-def _make_mock_png(segment_index: int, width: int = 640, height: int = 360) -> bytes:
+def _make_mock_png(segment_index: int, width: int = 512, height: int = 512) -> bytes:
     """
     Return a minimal valid PNG filled with a solid colour.
     Built with only stdlib (struct + zlib) — no Pillow required.
@@ -136,7 +136,8 @@ def _build_image_prompt(
         f"A young adventurer named {child_name} explores the world of {topic}. "
         f"Scene {segment_index + 1}: {scene_snippet} "
         f"Style: magical, warm colors, whimsical, age-appropriate, "
-        f"no text or letters in the image, soft pastel palette, dreamlike."
+        f"no text or letters in the image, soft pastel palette, dreamlike. "
+        f"Square format (1:1 aspect ratio), full scene centered in frame."
     )
 
 
@@ -149,9 +150,14 @@ async def generate_and_queue_illustration(
     total_segments: int,
     user_id: str | None,
     story_id: str | None,
+    artistic_prompt: str | None = None,
 ) -> None:
     """
     Generate an illustration for a story segment and push it to the media queue.
+
+    When `artistic_prompt` is provided (from the Prompt Architect Agent) it is
+    used directly — _build_image_prompt() is skipped. This allows the caller to
+    pass a rich multi-segment prompt instead of a single-segment snippet.
 
     When MOCK_IMAGES=true, returns a colourful solid-colour PNG immediately
     without calling the Gemini API (useful for local dev / CI).
@@ -168,7 +174,7 @@ async def generate_and_queue_illustration(
         from google import genai
         from google.genai import types
 
-        prompt = _build_image_prompt(topic, child_name, segment_text, segment_index)
+        prompt = artistic_prompt if artistic_prompt else _build_image_prompt(topic, child_name, segment_text, segment_index)
         print(f"[Illustrator] 🖼️  Generating image for segment {segment_index + 1}/{total_segments}")
 
         client = genai.Client(api_key=GOOGLE_API_KEY)

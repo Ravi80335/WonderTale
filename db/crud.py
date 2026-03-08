@@ -22,6 +22,7 @@ from db.models import (
     ResearchResult,
     StoryChoice,
     QuizQuestions,
+    QuizProgress,
 )
 
 logger = logging.getLogger(__name__)
@@ -316,3 +317,69 @@ async def save_quiz(
     except Exception as e:
         logger.error("save_quiz failed: %s", e)
         await db.rollback()
+
+
+# ── Quiz Progress ─────────────────────────────────────────────────────────────
+
+async def save_quiz_answer(
+    db: AsyncSession | None,
+    *,
+    story_id: uuid.UUID,
+    question_idx: int,
+    selected_idx: int,
+    is_correct: bool,
+    revealed: bool,
+) -> None:
+    """Upsert a single quiz answer — one row per (story_id, question_idx)."""
+    if db is None:
+        return
+    try:
+        stmt = pg_insert(QuizProgress).values(
+            story_id=story_id,
+            question_idx=question_idx,
+            selected_idx=selected_idx,
+            is_correct=is_correct,
+            revealed=revealed,
+        ).on_conflict_do_update(
+            index_elements=["story_id", "question_idx"],
+            set_={
+                "selected_idx": selected_idx,
+                "is_correct": is_correct,
+                "revealed": revealed,
+            },
+        )
+        await db.execute(stmt)
+        await db.commit()
+    except Exception as e:
+        logger.error("save_quiz_answer failed: %s", e)
+        await db.rollback()
+
+
+async def get_quiz_progress(
+    db: AsyncSession | None,
+    *,
+    story_id: uuid.UUID,
+) -> list[dict]:
+    """Return all answered questions for a story as a list of dicts."""
+    if db is None:
+        return []
+    try:
+        result = await db.execute(
+            select(QuizProgress)
+            .where(QuizProgress.story_id == story_id)
+            .order_by(QuizProgress.question_idx)
+        )
+        rows = result.scalars().all()
+        return [
+            {
+                "question_idx": r.question_idx,
+                "selected_idx": r.selected_idx,
+                "is_correct": r.is_correct,
+                "revealed": r.revealed,
+                "answered_at": r.answered_at.isoformat() if r.answered_at else None,
+            }
+            for r in rows
+        ]
+    except Exception as e:
+        logger.error("get_quiz_progress failed: %s", e)
+        return []

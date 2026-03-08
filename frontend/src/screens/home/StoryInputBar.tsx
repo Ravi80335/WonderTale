@@ -48,7 +48,7 @@ export default function StoryInputBar({ value, onChange, onSubmit, onMicTap, onL
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.35, duration: 0.4 }}
+      transition={{ duration: 0.4 }}
       style={{
         flexShrink: 0,
         padding: `10px 14px calc(10px + env(safe-area-inset-bottom))`,
@@ -181,7 +181,7 @@ export default function StoryInputBar({ value, onChange, onSubmit, onMicTap, onL
         invitation={micInvitation}
         idleDuration={2.6}
         activeDuration={1.2}
-        enterDelay={1.2}
+        enterDelay={0}
         icon={
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <path d="M12 14C13.6569 14 15 12.6569 15 11V5C15 3.34315 13.6569 2 12 2C10.3431 2 9 3.34315 9 5V11C9 12.6569 10.3431 14 12 14Z" fill="white" />

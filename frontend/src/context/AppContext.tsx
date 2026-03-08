@@ -22,7 +22,7 @@ interface AppContextValue {
 
   // Onboarding & Transitions
   isFirstLaunch: boolean;
-  completeOnboarding: () => void;
+  completeOnboarding: (target?: AppScreen) => void;
   triggerCurtain: boolean;
   curtainTarget: AppScreen | null;
   performCurtainTransition: (target: AppScreen, delayMs?: number) => void;
@@ -56,6 +56,8 @@ interface AppContextValue {
   setLibrarySlideDirection: (dir: "left" | "right") => void;
   isReplaySession: boolean;
   setIsReplaySession: (val: boolean) => void;
+  replaySource: "home" | "library" | null;
+  setReplaySource: (source: "home" | "library" | null) => void;
   activeStoryRouteId: string | null;
   setActiveStoryRouteId: (id: string | null) => void;
   /** Flat array of illustration URLs indexed by segment (empty strings for unsaved slots) */
@@ -92,6 +94,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [curtainTarget, setCurtainTarget] = useState<AppScreen | null>(null);
   const [librarySlideDirection, setLibrarySlideDirection] = useState<"left" | "right">("right");
   const [isReplaySession, setIsReplaySession] = useState(false);
+  const [replaySource, setReplaySource] = useState<"home" | "library" | null>(null);
   const [activeStoryRouteId, setActiveStoryRouteId] = useState<string | null>(null);
   const [curtainDelay, setCurtainDelay] = useState(400);
   const [storyIllustrations, setStoryIllustrations] = useState<string[]>([]);
@@ -123,9 +126,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCurtainDelay(400);
   }, []);
 
-  const completeOnboarding = useCallback(() => {
+  const completeOnboarding = useCallback((target: AppScreen = "HOME") => {
     markOnboarded();
-    performCurtainTransition("HOME");
+    performCurtainTransition(target);
   }, [performCurtainTransition]);
 
   const updateStories = useCallback((stories: RecentStory[]) => {
@@ -165,6 +168,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLibrarySlideDirection,
         isReplaySession,
         setIsReplaySession,
+        replaySource,
+        setReplaySource,
         activeStoryRouteId,
         setActiveStoryRouteId,
         storyIllustrations,

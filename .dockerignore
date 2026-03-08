@@ -1,0 +1,41 @@
+# ── WonderTale .dockerignore ──────────────────────────────────────────────────
+
+# Frontend — built separately, not part of backend image
+frontend/
+
+# Virtual environment — reinstalled inside the image
+.venv/
+
+# Git & IDE
+.git/
+.gitignore
+.claude/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Test / coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets — pass via --env-file at runtime, never bake into image
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docs & research (not needed at runtime)
+*.md
+UX Research/
+migration.log
+
+# Suggestions cache — regenerated at runtime
+suggestions_cache.json
