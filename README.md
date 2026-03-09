@@ -94,7 +94,7 @@ VITE v7.x.x  ready in Xms
 1. Open **http://localhost:5173** in Chrome (recommended for Web Audio API support).
    > **Note on UX:** WonderTale was designed exclusively for **mobile screens**. If viewing on a desktop browser, please use **Responsive/Device Design Mode (F12)** and set it to a mobile device (like an iPhone or Pixel), or resize your browser window to a narrow portrait aspect ratio. Alternatively, build and test the Android app via Capacitor.
 2. Complete onboarding — enter a name, age, interests, accessibility preferences, and companion name
-3. On the home screen, tap a suggestion or type your own topic
+3. On the home screen, tap a suggestion or type your own topic to start a **text-only** session. Starting a session from anywhere else (like the mic button) will start a **Live Audio** session.
 4. Watch the story flow:
    - **Researching** indicator appears → Research Agent queries Google Search for real facts
    - **Writing** indicator → Story Architect weaves facts into a personalized adventure
@@ -104,7 +104,7 @@ VITE v7.x.x  ready in Xms
    - **Discover panel** (tap the book icon) → recap facts + comprehension quiz
 5. Pick a choice to continue to the next chapter — the cycle repeats
 
-### Audio Mode (Optional)
+### Audio Mode (Paid API Key Required)
 
 To enable live voice conversation with the Gemini Live API:
 
