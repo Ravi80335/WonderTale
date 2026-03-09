@@ -10,41 +10,12 @@ Built for the **Gemini Live Agent Challenge** on Devpost.
 
 ## Architecture
 
-```
-Browser (React)                    Cloud Run (FastAPI)
-┌──────────────┐     WebSocket     ┌─────────────────────────────────────────────┐
-│ 🎤 Mic (PCM) │ ───────────────▶ │  LiveRequestQueue                           │
-│ 🔊 Speaker   │ ◀─────────────── │  ADK Runner (run_live / run_async)          │
-│ 🖼️ Canvas    │ ◀── media queue ─ │  ┌───────────────────────────────────────┐  │
-│ 📝 Text      │                   │  │ Orchestrator Agent (Gemini Live)      │  │──▶ Gemini Live API
-└──────────────┘                   │  │  ├─ Research Agent (Google Search)   │  │──▶ Google Search
-                                   │  │  ├─ Story Architect                  │  │──▶ Gemini Flash
-                                   │  │  ├─ Story Choices Agent              │  │──▶ Gemini Flash
-                                   │  │  ├─ Quiz Agent                       │  │──▶ Gemini Flash
-                                   │  │  └─ Illustrator (background tasks)   │  │──▶ Gemini Image
-                                   │  └───────────────────────────────────────┘  │
-                                   └─────────────────────────────────────────────┘
-                                                    │
-                                           PostgreSQL + Cloudflare R2
-```
+![Architecture Overview](docs/architecture-overview.svg)
 
-The session handler runs **three concurrent coroutines** per WebSocket connection:
-- **upstream** — mic PCM → Gemini Live
-- **downstream** — Gemini Live events → client (audio, transcription, tool signals)
-- **drain** — per-session `asyncio.Queue` → client (illustrations, text, choices, quiz)
+![Agent Coordination](docs/agent-coordination.svg)
 
-| Pillar            | Technology                                                          | Purpose                                   |
-| ----------------- | ------------------------------------------------------------------- | ----------------------------------------- |
-| **Voice**         | Gemini Live API (`gemini-2.5-flash-native-audio-preview`)           | Bidirectional audio with affective dialog |
-| **Orchestration** | Google ADK                                                          | Multi-agent pipeline coordination         |
-| **Images**        | Gemini Image Generation (`gemini-2.5-flash-image`) | Per-scene illustrations                 |
-| **Delivery**      | Google Cloud Run                                                    | Serverless WebSocket hosting              |
-| **Persistence**   | PostgreSQL (asyncpg + SQLAlchemy)                                   | Story library, profiles, subscriptions   |
-| **Storage**       | Cloudflare R2 (S3-compatible)                                       | Illustration image hosting               |
 
----
-
-## Quick Start (Judges / Reviewers)
+## Quick Start
 
 > **Fastest path:** You only need a [Google AI API key](https://aistudio.google.com/apikey) to run the full experience locally. No database, no cloud storage, no billing plan required — the app gracefully degrades when optional services are absent.
 
@@ -120,7 +91,8 @@ VITE v7.x.x  ready in Xms
 
 ### Step 3 — Try It
 
-1. Open **http://localhost:5173** in Chrome (recommended for Web Audio API support)
+1. Open **http://localhost:5173** in Chrome (recommended for Web Audio API support).
+   > **Note on UX:** WonderTale was designed exclusively for **mobile screens**. If viewing on a desktop browser, please use **Responsive/Device Design Mode (F12)** and set it to a mobile device (like an iPhone or Pixel), or resize your browser window to a narrow portrait aspect ratio. Alternatively, build and test the Android app via Capacitor.
 2. Complete onboarding — enter a name, age, interests, accessibility preferences, and companion name
 3. On the home screen, tap a suggestion or type your own topic
 4. Watch the story flow:
@@ -354,18 +326,6 @@ WonderTale/
 
 ---
 
-## Development Phases
-
-- [x] **Phase 0** — Foundation (FastAPI + WebSocket + React audio pipeline)
-- [x] **Phase 1** — Voice Pipeline (Gemini Live bidi, affective dialog, session resumption, barge-in)
-- [x] **Phase 2** — Intelligence (Research Agent + Story Architect + function calling)
-- [x] **Phase 3** — Multimodal (Illustrator, Accessibility Adapter, illustration canvas, accessible text)
-- [x] **Phase 4** — Living Storybook (Story Choices, Quiz, Parent Dashboard, Story Library, DB + R2 persistence)
-- [x] **Phase 5** — Subscriptions (Basic / Plus tiers, free trial, daily limits, illustration caps)
-- [ ] **Phase 6** — Demo Polish (character consistency, Cloud Run deploy, demo video)
-
----
-
 ## Tech Stack
 
 | Layer | Choice |
@@ -379,7 +339,7 @@ WonderTale/
 | Database | PostgreSQL (asyncpg + SQLAlchemy async) |
 | Migrations | Alembic |
 | Image storage | Cloudflare R2 (boto3 S3-compatible) |
-| Frontend | React 19 + TypeScript + Vite 7 |
+| Frontend | React 19 + TypeScript + Vite 7 <br> **TODO:** Port to React Native / Expo |
 | Styling | TailwindCSS v4 |
 | Animations | Framer Motion |
 | Hosting | Google Cloud Run |
