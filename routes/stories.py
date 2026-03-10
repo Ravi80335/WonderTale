@@ -77,6 +77,8 @@ async def get_story_details(user_id: str, story_id: str, session: AsyncSession =
 
     thumbnail_url = r2.get_public_url(story.thumbnail_r2_key) if story.thumbnail_r2_key else None
 
+    quiz_progress = await crud.get_quiz_progress(session, story_id=sid)
+
     return {
         "id": str(story.id),
         "title": story.title,
@@ -94,6 +96,7 @@ async def get_story_details(user_id: str, story_id: str, session: AsyncSession =
             "topic": story.research.topic,
             "facts": story.research.facts,
         } if story.research else None,
+        "quizProgress": quiz_progress,
     }
 
 

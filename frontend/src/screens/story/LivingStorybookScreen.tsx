@@ -27,7 +27,9 @@ import { useAudioCapture } from "../../hooks/useAudioCapture";
 import { useDiscoverCompanion } from "../../hooks/useDiscoverCompanion";
 import type { AmbientScene, ChapterData, QuizProgressEntry } from "../../types";
 import { useStoryMessages } from "../../hooks/useStoryMessages";
-import { getQuizProgress, saveQuizAnswer } from "../../lib/quizApi";
+import { saveQuizAnswer } from "../../lib/quizApi";
+import { getStoryDetails } from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
@@ -63,6 +65,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     storyChapters,
   } = useApp();
 
+  const { userId } = useAuth();
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext, isThinking, isAgentSpeaking } =
     useSession();
   const { subscription, handleSubscriptionUpdate } = useSubscription();
@@ -116,13 +119,13 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
 
   // ── Quiz progress — persists across panel open/close for this session ────────
   useEffect(() => {
-    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
-    getQuizProgress(activeStoryRouteId).then((entries) => {
+    if (!activeStoryRouteId || activeStoryRouteId === "live" || !userId) return;
+    getStoryDetails(userId, activeStoryRouteId).then((details) => {
       const map: Record<number, QuizProgressEntry> = {};
-      for (const e of entries) map[e.question_idx] = e;
+      for (const e of details.quizProgress) map[e.question_idx] = e;
       setQuizProgress(map);
-    });
-  }, [activeStoryRouteId]);
+    }).catch(() => {});
+  }, [activeStoryRouteId, userId]);
 
   const handleQuizAnswer = useCallback((questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => {
     setQuizProgress((prev) => ({

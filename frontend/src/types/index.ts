@@ -1,5 +1,7 @@
 // WonderTale TypeScript Types — based on Spec §9.3
 
+import type { SubscriptionInfo } from "./subscription";
+
 // ─────────────────────────────────
 // App Navigation / Screen States
 // ─────────────────────────────────
@@ -47,10 +49,11 @@ export interface ChildProgress {
 export interface ChildProfile {
   name: string;
   age: number;
-  interests: string[];      // e.g. ['dinosaurs', 'space', 'ocean']
-  companionName: string;    // Default: 'Spark'
+  interests: string[]; // e.g. ['dinosaurs', 'space', 'ocean']
+  companionName: string; // Default: 'Spark'
   accessibility: AccessibilitySettings;
   progress: ChildProgress;
+  subscription?: SubscriptionInfo | null;
 }
 
 // ─────────────────────────────────

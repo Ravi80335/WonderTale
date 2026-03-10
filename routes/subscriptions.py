@@ -2,10 +2,10 @@
 WonderTale — Subscriptions REST API
 
 Endpoints:
-    GET  /api/subscriptions/{user_id}          — Current subscription status
     POST /api/subscriptions/{user_id}/activate — Start / change free trial tier
     POST /api/subscriptions/{user_id}/cancel   — Cancel subscription
 
+Subscription status is returned as part of GET /api/profiles/{user_id}.
 All endpoints degrade gracefully when DB is unavailable.
 """
 
@@ -22,24 +22,6 @@ from subscriptions.models import SubscriptionTier, SubscriptionStatus
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/subscriptions", tags=["subscriptions"])
-
-
-# ── GET /{user_id} ────────────────────────────────────────────────────────────
-
-@router.get("/{user_id}")
-async def get_subscription(
-    user_id: str,
-    session: AsyncSession = Depends(db.get_db_session),
-) -> dict[str, Any]:
-    """Return the user's current subscription status."""
-    if not db.is_available():
-        raise HTTPException(status_code=503, detail="Database persistence disabled")
-
-    sub = await crud.get_subscription(session, user_id)
-    if not sub:
-        raise HTTPException(status_code=404, detail="No subscription found")
-
-    return SubscriptionService.to_dict(sub)
 
 
 # ── POST /{user_id}/activate ──────────────────────────────────────────────────

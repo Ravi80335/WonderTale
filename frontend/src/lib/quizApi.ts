@@ -1,4 +1,4 @@
-import type { QuizProgressEntry } from '../types';
+// Quiz progress retrieval is included in getStoryDetails() via GET /api/stories/{user_id}/{story_id}.
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
@@ -22,15 +22,5 @@ export async function saveQuizAnswer(
     });
   } catch {
     // Non-fatal — quiz progress saving is best-effort
-  }
-}
-
-export async function getQuizProgress(storyId: string): Promise<QuizProgressEntry[]> {
-  try {
-    const res = await fetch(`${API_BASE}/quiz/${storyId}/progress`);
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
   }
 }
