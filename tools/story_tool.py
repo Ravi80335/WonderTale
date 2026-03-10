@@ -426,4 +426,19 @@ async def generate_story(
     tracker["count"] = chapters_so_far + 1
     logger.info("[Story] Chapter %d/%d complete", tracker["count"], tracker.get("max_chapters", 3))
 
-    return {"status": "success", "story": response_text}
+    return {
+        "status": "success",
+        "story": response_text,
+        # ── Hard stop signal ──────────────────────────────────────────────────
+        # Returned on EVERY successful chapter so the model sees the instruction
+        # inline in the tool result and stops calling tools within this turn.
+        "next_action": "NARRATE_AND_WAIT",
+        "instruction": (
+            "YOUR TURN IS COMPLETE. "
+            "Narrate the story above in your warm, expressive voice. "
+            "Ask exactly ONE wonder-sparking question. "
+            "Then STOP — do NOT call any more tools in this turn. "
+            "The next chapter ONLY begins when the child sends a NEW message "
+            "starting with 'STORY_CHOICE:'. Do NOT self-generate that message."
+        ),
+    }
