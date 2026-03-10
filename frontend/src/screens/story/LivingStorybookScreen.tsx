@@ -723,6 +723,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
         indicatorIndex={activeDotIndex}
         indicatorTotal={dotIndicatorTotal}
         swipeable={validChapters.length > 1}
+        preloadUrls={chapters.map((ch) => ch.illustrationUrl ?? '').filter(Boolean)}
       />
 
       {/* z5: Ambient particles */}

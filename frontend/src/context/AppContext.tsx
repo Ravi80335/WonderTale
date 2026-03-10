@@ -7,8 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 import type { AppScreen, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion } from "../types";
+import type { Suggestion } from "../screens/home/types";
 import { hasOnboarded, markOnboarded } from "../lib/storage";
 import { listStories } from "../lib/api";
+import { fetchSuggestions } from "../lib/suggestionsApi";
 import { useAuth } from "./AuthContext";
 
 // ─────────────────────────────────
@@ -49,6 +51,9 @@ interface AppContextValue {
   // Quiz questions for Discover panel (quiz_data message)
   quizQuestions: QuizQuestion[] | null;
   setQuizQuestions: (questions: QuizQuestion[] | null) => void;
+
+  /** Dynamic suggestions fetched once from the scheduler API (empty until loaded). */
+  suggestions: Suggestion[];
 
   recentStories: RecentStory[];
   updateStories: (stories: RecentStory[]) => void;
@@ -99,8 +104,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [curtainDelay, setCurtainDelay] = useState(400);
   const [storyIllustrations, setStoryIllustrations] = useState<string[]>([]);
   const [storyChapters, setStoryChapters] = useState<{ chapterIndex: number; startSegmentIndex: number }[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
-  // Initial load from API
+  // Initial load from API — runs once regardless of auth state
+  useEffect(() => {
+    fetchSuggestions().then((s) => { if (s.length > 0) setSuggestions(s); }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!userId || isFirstLaunch) return;
     const initData = async () => {
@@ -162,6 +172,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setStoryChoices,
         quizQuestions,
         setQuizQuestions,
+        suggestions,
         recentStories,
         updateStories,
         librarySlideDirection,

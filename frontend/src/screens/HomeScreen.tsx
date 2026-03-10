@@ -12,7 +12,6 @@ import { useApp } from "../context/AppContext";
 import { getGreeting, STARS, pickRandomSuggestions } from "./home/constants";
 import type { MascotAnim, Suggestion } from "./home/types";
 import type { RecentStory } from "../types";
-import { fetchSuggestions } from "../lib/suggestionsApi";
 import { getStoryDetails } from "../lib/api";
 import { pickRenderableMediaUrl } from "../lib/media";
 import HomeHeader from "./home/HomeHeader";
@@ -45,6 +44,7 @@ export default function HomeScreen() {
   const { profile, userId } = useAuth();
   const {
     recentStories,
+    suggestions: ctxSuggestions,
     setScreen,
     setCurrentStoryTopic,
     setLibrarySlideDirection,
@@ -64,9 +64,14 @@ export default function HomeScreen() {
   const [suggIdx, setSuggIdx] = useState(0);
   // Incrementing this key restarts the 6 s auto-cycle timer from zero.
   const [timerResetKey, setTimerResetKey] = useState(0);
-  // Dynamic suggestions — 6 random picks from the ~30-item pool on mount;
-  // replaced by API data if the scheduler has run, otherwise stays random-static.
-  const [suggestions, setSuggestions] = useState<Suggestion[]>(() => pickRandomSuggestions(6));
+  // Seed from context if available, otherwise static random picks.
+  // Kept as state so pickRandomSuggestions is only called once on mount.
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(() =>
+    ctxSuggestions.length > 0 ? ctxSuggestions : pickRandomSuggestions(6),
+  );
+  useEffect(() => {
+    if (ctxSuggestions.length > 0) setSuggestions(ctxSuggestions);
+  }, [ctxSuggestions]);
 
   // ── Mascot state machine ──────────────────────────────────────────────────
   const [mascotAnim, setMascotAnim] = useState<MascotAnim>("idle");
@@ -82,13 +87,6 @@ export default function HomeScreen() {
         .slice(0, 5),
     [recentStories],
   );
-
-  // Load dynamic suggestions from the scheduler API on mount
-  useEffect(() => {
-    fetchSuggestions()
-      .then((s) => { if (s.length > 0) setSuggestions(s); })
-      .catch(() => {}); // silent fallback — static suggestions remain
-  }, []);
 
   // Auto-cycle suggestions every 6 s.
   // timerResetKey changes on manual advance → interval is cleared and restarted,
