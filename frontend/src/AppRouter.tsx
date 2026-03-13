@@ -104,7 +104,14 @@ export default function AppRouter() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4 }}
-            style={{ position: "fixed", inset: 0, zIndex: 1 }}
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              width: "100vw",
+              height: heroBgViewportHeight ? `${heroBgViewportHeight}px` : "100vh",
+              zIndex: 1,
+            }}
           >
             <OnboardingFlow onBgChange={setHeroBgPos} />
           </motion.div>

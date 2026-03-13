@@ -25,11 +25,15 @@ export function useAudioCapture(): AudioCaptureHook {
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastSpeechRef = useRef<number>(0); // timestamp of last above-threshold frame
+  // Set to true by stopCapture so an in-flight async startCapture can abort
+  // before it opens the MediaStream — prevents mic staying active after unmount.
+  const cancelledRef = useRef(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [amplitude, setAmplitude] = useState(0);
 
   const startCapture = useCallback(async (onChunk: (chunk: ArrayBuffer) => void, opts?: { bypassVAD?: boolean }) => {
     if (isCapturing) return;
+    cancelledRef.current = false;
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -40,6 +44,13 @@ export function useAudioCapture(): AudioCaptureHook {
         autoGainControl: true,
       },
     });
+
+    // stopCapture() was called while getUserMedia was pending — release the
+    // stream immediately and bail out so the mic indicator goes away.
+    if (cancelledRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     streamRef.current = stream;
 
     const ctx = new AudioContext({ sampleRate: 16000 });
@@ -84,6 +95,7 @@ export function useAudioCapture(): AudioCaptureHook {
   }, [isCapturing]);
 
   const stopCapture = useCallback(() => {
+    cancelledRef.current = true; // abort any in-flight startCapture
     workletNodeRef.current?.disconnect();
     workletNodeRef.current = null;
     ctxRef.current?.close();

@@ -12,8 +12,6 @@ import { useApp } from "../context/AppContext";
 import { getGreeting, STARS, pickRandomSuggestions } from "./home/constants";
 import type { MascotAnim, Suggestion } from "./home/types";
 import type { RecentStory } from "../types";
-import { getStoryDetails } from "../lib/api";
-import { pickRenderableMediaUrl } from "../lib/media";
 import HomeHeader from "./home/HomeHeader";
 import RecentStoriesRow from "./home/RecentStoriesRow";
 import MascotDisplay from "./home/MascotDisplay";
@@ -41,22 +39,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export default function HomeScreen() {
-  const { profile, userId } = useAuth();
+  const { profile } = useAuth();
   const {
     recentStories,
     suggestions: ctxSuggestions,
     setScreen,
     setCurrentStoryTopic,
     setLibrarySlideDirection,
-    setStorySegments,
-    setStoryChoices,
-    setQuizQuestions,
-    setCurrentResearchFact,
-    setCurrentIllustrationUrl,
     setIsReplaySession,
     setActiveStoryRouteId,
-    setStoryIllustrations,
-    setStoryChapters,
     setReplaySource,
   } = useApp();
 
@@ -134,41 +125,15 @@ export default function HomeScreen() {
   };
 
   const handleReplayFromRecent = useCallback(
-    async (story: RecentStory) => {
-      if (!userId || !story.id) return;
-      try {
-        const details = await getStoryDetails(userId, story.id);
-        setStorySegments(details.segments);
-        setStoryChoices(details.choices.length > 0 ? details.choices : null);
-        setQuizQuestions(details.quiz.length > 0 ? details.quiz : null);
-        setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
-        setStoryIllustrations(details.illustrations ?? []);
-        setStoryChapters(details.chapters ?? []);
-        setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], story.thumbnailUrl));
-        setCurrentStoryTopic(story.title);
-        setActiveStoryRouteId(story.id);
-        setReplaySource("home");
-        setIsReplaySession(true);
-        setScreen("LIVING_STORYBOOK");
-      } catch (e) {
-        console.error("Failed to load full story details", e);
-      }
+    (story: RecentStory) => {
+      if (!story.id) return;
+      setCurrentStoryTopic(story.title);
+      setActiveStoryRouteId(story.id);
+      setReplaySource("home");
+      setIsReplaySession(false); // hydrate() in StoryFlowOrchestrator will set true
+      setScreen("LIVING_STORYBOOK");
     },
-    [
-      userId,
-      setStorySegments,
-      setStoryChoices,
-      setQuizQuestions,
-      setCurrentResearchFact,
-      setStoryIllustrations,
-      setStoryChapters,
-      setCurrentIllustrationUrl,
-      setCurrentStoryTopic,
-      setActiveStoryRouteId,
-      setReplaySource,
-      setIsReplaySession,
-      setScreen,
-    ],
+    [setCurrentStoryTopic, setActiveStoryRouteId, setReplaySource, setIsReplaySession, setScreen],
   );
 
   // ── Render ────────────────────────────────────────────────────────────────

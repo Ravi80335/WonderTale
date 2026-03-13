@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSession } from "../../context/SessionContext";
 import { useApp } from "../../context/AppContext";
@@ -49,10 +49,10 @@ export default function StoryFlowOrchestrator({
     setCurrentIllustrationUrl,
     setStoryIllustrations,
     setStoryChapters,
+    setSavedQuizProgress,
   } = useApp();
   const { userId } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [storyTopic, setStoryTopic] = useState("");
   const [showDisconnectError, setShowDisconnectError] = useState(false);
   const [storyContentStarted, setStoryContentStarted] = useState(false);
@@ -110,16 +110,6 @@ export default function StoryFlowOrchestrator({
     // Live session — story data arrives via WebSocket, not API.
     if (sessionStatus !== "IDLE") return;
 
-    const state = hydrationStateRef.current;
-    // Already hydrated from Home/Library selection — skip duplicate fetch.
-    if (
-      state.isReplaySession &&
-      state.activeStoryRouteId === routeStoryId &&
-      state.storySegmentsLength > 0
-    ) {
-      return;
-    }
-
     let cancelled = false;
     const hydrate = async () => {
       try {
@@ -133,10 +123,17 @@ export default function StoryFlowOrchestrator({
         setCurrentStoryTopic(details.title);
         setStoryIllustrations(details.illustrations ?? []);
         setStoryChapters(details.chapters ?? []);
+        setSavedQuizProgress(details.quizProgress ?? []);
         setIsReplaySession(true);
       } catch (err) {
         console.error("Failed to hydrate story from route", err);
-        if (!cancelled) navigate("/", { replace: true });
+        if (!cancelled) {
+          // Must call setScreen("HOME") — not just navigate("/").
+          // navigate("/") alone leaves screen === "LIVING_STORYBOOK", so
+          // useRouteScreenSync immediately pushes back to /story/:id → re-fires hydrate → infinite loop.
+          setScreen("HOME");
+          setActiveStoryRouteId(null);
+        }
       }
     };
 

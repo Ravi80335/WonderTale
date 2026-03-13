@@ -8,26 +8,34 @@ import StarField from "../../components/StarField";
 import { useAuth } from "../../context/AuthContext";
 import mascotIdleUrl from "../../assets/lottie/mascot_idle.lottie?url";
 import mascotIdleLookAroundUrl from "../../assets/lottie/mascot_idle_look_around.lottie?url";
+import interestDinos from "../../assets/interests/1.png";
+import interestSpace from "../../assets/interests/2.png";
+import interestOcean from "../../assets/interests/3.png";
+import interestAnimals from "../../assets/interests/4.png";
+import interestFairy from "../../assets/interests/5.png";
+import interestHeroes from "../../assets/interests/6.png";
+import interestScience from "../../assets/interests/7.png";
+import interestMusic from "../../assets/interests/8.png";
 
 // ── Step data ──────────────────────────────────────
 
 const AGE_OPTIONS = [4, 5, 6, 7, 8, 9, 10, "10+"] as const;
 
 interface InterestOption {
-  emoji: string;
+  image: string;
   label: string;
   key: string;
 }
 
 const INTERESTS: InterestOption[] = [
-  { emoji: "🦕", label: "Dinos", key: "dinosaurs" },
-  { emoji: "🚀", label: "Space", key: "space" },
-  { emoji: "🌊", label: "Ocean", key: "ocean" },
-  { emoji: "🐾", label: "Animals", key: "animals" },
-  { emoji: "🧚", label: "Fairy", key: "fairy-tales" },
-  { emoji: "🦸", label: "Heroes", key: "heroes" },
-  { emoji: "🔬", label: "Science", key: "science" },
-  { emoji: "🎵", label: "Music", key: "music" },
+  { image: interestDinos, label: "Dinos", key: "dinosaurs" },
+  { image: interestSpace, label: "Space", key: "space" },
+  { image: interestOcean, label: "Ocean", key: "ocean" },
+  { image: interestAnimals, label: "Animals", key: "animals" },
+  { image: interestFairy, label: "Fairy", key: "fairy-tales" },
+  { image: interestHeroes, label: "Heroes", key: "heroes" },
+  { image: interestScience, label: "Science", key: "science" },
+  { image: interestMusic, label: "Music", key: "music" },
 ];
 
 // ── Component ──────────────────────────────────────
@@ -341,23 +349,46 @@ function StepInterests({
               key={item.key}
               onClick={() => toggle(item.key)}
               style={{
-                width: 108, height: 120,
-                borderRadius: 'var(--wt-radius-md)',
-                background: 'var(--wt-bg-secondary)',
-                border: selected ? '3px solid var(--wt-accent-gold)' : '1px solid rgba(255,248,240,0.08)',
-                cursor: 'pointer',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
-                boxShadow: selected ? 'var(--wt-glow-gold)' : 'none',
-                transform: selected ? 'scale(1.05)' : 'scale(1)',
-                transition: 'all 200ms var(--wt-ease-bounce)',
+                width: 108,
+                height: 148,
+                borderRadius: "var(--wt-radius-md)",
+                // background: 'var(--wt-bg-secondary)',
+                border: selected ? "3px solid var(--wt-accent-gold)" : "1px solid rgba(255,248,240,0.0)",
+                cursor: "pointer",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                // padding: "0 0 10px",
+                overflow: "hidden",
+                boxShadow: selected ? "var(--wt-glow-gold)" : "none",
+                transform: selected ? "scale(1.05)" : "scale(1)",
+                transition: "all 200ms var(--wt-ease-bounce)",
+                position: "relative",
               }}
             >
-              <span style={{ fontSize: 40 }}>{item.emoji}</span>
-              <span style={{
-                fontFamily: 'var(--wt-font-primary)', fontSize: 13, color: 'var(--wt-text-primary)',
+              <img
+                src={item.image}
+                alt={item.label}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  width: "100%",
+                  height: "148px",
+                  objectFit: "cover",
+                  objectPosition: "center top",
+                  display: "block",
+                }}
+              />
+              {/* <span style={{
+                position: 'relative', zIndex: 1,
+                fontFamily: 'var(--wt-font-primary)', fontSize: 13, fontWeight: 600,
+                color: 'var(--wt-text-primary)',
               }}>
                 {item.label}
-              </span>
+              </span> */}
             </button>
           );
         })}

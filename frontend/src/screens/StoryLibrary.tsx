@@ -6,8 +6,6 @@ import { flushSync } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
-import { getStoryDetails } from "../lib/api";
-import { pickRenderableMediaUrl } from "../lib/media";
 import StarField from "../components/StarField";
 import ConstellationCanvas from "../components/ConstellationCanvas";
 import ParentGate from "./ParentGate";
@@ -18,59 +16,27 @@ export default function StoryLibrary() {
     recentStories,
     setScreen,
     setCurrentStoryTopic,
-    setStorySegments,
-    setStoryChoices,
-    setQuizQuestions,
-    setCurrentResearchFact,
-    setCurrentIllustrationUrl,
     setLibrarySlideDirection,
     setIsReplaySession,
     setReplaySource,
     setActiveStoryRouteId,
-    setStoryIllustrations,
-    setStoryChapters,
   } = useApp();
-  const { profile, userId } = useAuth();
+  const { profile } = useAuth();
   const [selectedStory, setSelectedStory] = useState<RecentStory | null>(null);
   const [showParentGate, setShowParentGate] = useState(false);
-  const [loadingStoryId, setLoadingStoryId] = useState<string | null>(null);
   const orderedStories = useMemo(
     () => [...recentStories].sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()).reverse(),
     [recentStories],
   );
 
-  const handleReplay = async (story: RecentStory) => {
-    if (!userId || !story.id) return;
-
-    setLoadingStoryId(story.id);
-    try {
-      const details = await getStoryDetails(userId, story.id);
-
-      // Hydrate the AppContext so LivingStorybookScreen can just replay it
-      setStorySegments(details.segments);
-      setStoryChoices(details.choices.length > 0 ? details.choices : null);
-      setQuizQuestions(details.quiz.length > 0 ? details.quiz : null);
-
-      // We seed the research panel with the first fact from the research block if available
-      setCurrentResearchFact(details.research?.facts?.[0] ?? details.segments[0] ?? null);
-
-      // Seed full illustrations array and explicit chapter boundaries for replay
-      setStoryIllustrations(details.illustrations ?? []);
-      setStoryChapters(details.chapters ?? []);
-      setCurrentIllustrationUrl(pickRenderableMediaUrl(details.illustrations?.[0], story.thumbnailUrl));
-
-      setCurrentStoryTopic(story.title);
-      setActiveStoryRouteId(story.id);
-      setReplaySource("library");
-      flushSync(() => setLibrarySlideDirection("left"));
-      setIsReplaySession(true);
-      setScreen("LIVING_STORYBOOK");
-    } catch (e) {
-      console.error("Failed to load full story details", e);
-      // Fallback is to not navigate if we fail to fetch
-    } finally {
-      if (loadingStoryId === story.id) setLoadingStoryId(null);
-    }
+  const handleReplay = (story: RecentStory) => {
+    if (!story.id) return;
+    setCurrentStoryTopic(story.title);
+    setActiveStoryRouteId(story.id);
+    setReplaySource("library");
+    flushSync(() => setLibrarySlideDirection("left"));
+    setIsReplaySession(false); // hydrate() in StoryFlowOrchestrator will set true
+    setScreen("LIVING_STORYBOOK");
   };
 
   const handleHome = () => {
@@ -353,7 +319,6 @@ export default function StoryLibrary() {
               <div style={{ display: "flex", gap: 8 }}>
                 <button
                   onClick={() => handleReplay(selectedStory)}
-                  disabled={loadingStoryId === selectedStory.id}
                   style={{
                     flex: 1,
                     height: 44,
@@ -364,14 +329,13 @@ export default function StoryLibrary() {
                     fontSize: 14,
                     fontWeight: 700,
                     border: "none",
-                    cursor: loadingStoryId === selectedStory.id ? "default" : "pointer",
+                    cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    opacity: loadingStoryId === selectedStory.id ? 0.7 : 1,
                   }}
                 >
-                  {loadingStoryId === selectedStory.id ? "Loading..." : "Replay Story"}
+                  Replay Story
                 </button>
                 <button
                   onClick={() => setShowParentGate(true)}

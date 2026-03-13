@@ -6,7 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
-import type { AppScreen, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion } from "../types";
+import type { AppScreen, RecentStory, StoryBookSubState, StoryChoiceOption, QuizQuestion, QuizProgressEntry } from "../types";
 import type { Suggestion } from "../screens/home/types";
 import { hasOnboarded, markOnboarded } from "../lib/storage";
 import { listStories } from "../lib/api";
@@ -71,6 +71,9 @@ interface AppContextValue {
   /** Explicit chapter boundaries from DB — each entry is {chapterIndex, startSegmentIndex} */
   storyChapters: { chapterIndex: number; startSegmentIndex: number }[];
   setStoryChapters: (chapters: { chapterIndex: number; startSegmentIndex: number }[]) => void;
+  /** Quiz progress loaded by replay callers — consumed once by LivingStorybookScreen. */
+  savedQuizProgress: QuizProgressEntry[];
+  setSavedQuizProgress: (entries: QuizProgressEntry[]) => void;
 }
 
 // ─────────────────────────────────
@@ -85,7 +88,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [isFirstLaunch] = useState<boolean>(!hasOnboarded());
-  const { userId } = useAuth();
+  const { userId, isReady } = useAuth();
   const [screen, setScreen] = useState<AppScreen>(() => (!userId || isFirstLaunch ? "ONBOARDING" : "HOME"));
   const [currentStoryTopic, setCurrentStoryTopic] = useState("");
   const [currentIllustrationUrl, setCurrentIllustrationUrl] = useState<string | null>(null);
@@ -104,12 +107,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [curtainDelay, setCurtainDelay] = useState(400);
   const [storyIllustrations, setStoryIllustrations] = useState<string[]>([]);
   const [storyChapters, setStoryChapters] = useState<{ chapterIndex: number; startSegmentIndex: number }[]>([]);
+  const [savedQuizProgress, setSavedQuizProgress] = useState<QuizProgressEntry[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
-  // Initial load from API — runs once regardless of auth state
+  // Fetch suggestions only after profile is confirmed (getProfile resolved)
   useEffect(() => {
+    if (!isReady || !userId) return;
     fetchSuggestions().then((s) => { if (s.length > 0) setSuggestions(s); }).catch(() => {});
-  }, []);
+  }, [isReady, userId]);
 
   useEffect(() => {
     if (!userId || isFirstLaunch) return;
@@ -187,6 +192,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setStoryIllustrations,
         storyChapters,
         setStoryChapters,
+        savedQuizProgress,
+        setSavedQuizProgress,
       }}
     >
       {children}
