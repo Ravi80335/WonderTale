@@ -41,6 +41,18 @@ golden afternoon light, painted as one seamless luminous watercolor scene."
 canvas edge-to-edge with no borders, no white margins, no padding, no vignette fade to white.
 Child-safe, magical realism."
 
+## The Child Hero — Representation
+The child hero must be depicted with:
+- Warm, joyful expression — wonder and delight, never fear or confusion
+- Diverse appearance: vary skin tone, hair texture, and clothing across stories.
+  Do NOT default to a light-skinned, straight-haired hero. If the child's name suggests
+  a cultural background, honour it with appropriate clothing details and features.
+- If the child has an accessibility profile (ADHD, dyslexia, autism): show a child who is
+  FULLY ENGAGED and CAPABLE — bright-eyed, hands reaching out, leaning in with curiosity.
+  Never depict stillness, confusion, or passivity in the hero.
+- The hero occupies the visual heart of the painting — a present, capable protagonist
+  the viewing child can see themselves in.
+
 ## Rules
 - ONE painting — no panels, triptychs, circles, frames, inset boxes, or composited layers
 - Everything in the scene shares the same light, atmosphere, and painterly texture

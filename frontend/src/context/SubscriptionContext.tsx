@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
-import { getSubscription, activateTrial, cancelSubscription } from '../lib/subscriptionApi';
+import { activateTrial, cancelSubscription } from "../lib/subscriptionApi";
 import type { SubscriptionInfo, SubscriptionTier } from '../types/subscription';
 
 interface SubscriptionContextValue {
@@ -23,18 +23,17 @@ interface SubscriptionContextValue {
 const SubscriptionContext = createContext<SubscriptionContextValue | null>(null);
 
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
-  const { userId } = useAuth();
+  const { userId, profile } = useAuth();
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const loadedRef = useRef(false);
 
-  const load = async (uid: string) => {
+  const load = async (_uid: string) => {
     setIsLoading(true);
     try {
-      const sub = await getSubscription(uid);
-      setSubscription(sub);
+      setSubscription(profile?.subscription ?? null);
     } catch {
-      // Graceful: no subscription yet or DB unavailable
+      // Graceful: no profile yet or DB unavailable
       setSubscription(null);
     } finally {
       setIsLoading(false);

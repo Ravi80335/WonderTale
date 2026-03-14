@@ -53,7 +53,7 @@ Get-ChildItem Env:GOOGLE_API_KEY,Env:R2_ACCOUNT_ID,Env:R2_ACCESS_KEY_ID,Env:R2_S
 ### Dev
 
 - Cloud SQL uses `db-f1-micro`, SSD, 10 GB, zonal.
-- Cloud Run uses `min-instances=1` and `max-instances=2`.
+- Cloud Run uses `min-instances=0` and `max-instances=2`.
 - Better for active development and demos where you want to avoid cold starts.
 - Still intentionally small, so database and backend headroom remain limited.
 

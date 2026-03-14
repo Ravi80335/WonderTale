@@ -191,7 +191,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (msg.url) {
         setCurrentIllustrationUrl(msg.url);
       } else if (msg.data) {
-        setCurrentIllustrationUrl(msg.data);
+        setCurrentIllustrationUrl(`data:image/png;base64,${msg.data}`);
       }
     }
     if (msg.type === "session_resumption" && msg.token) {
@@ -271,14 +271,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           total_segments: resume.totalSegments,
         });
         pendingResumeRef.current = null;
+        // For replay continuations, fire the story direction as a text turn.
+        if (topic) sendText(`STORY_CHOICE: ${topic}`);
       }
-      if (topic) {
-        if (resume) {
-          sendText(`STORY_CHOICE: ${topic}`);
-        } else {
-          sendText(`Tell me a story about ${topic}`);
-        }
-      }
+      // NOTE: For fresh (non-resume) stories, pending_topic in the profile message
+      // above already instructs the model to call research_topic immediately.
+      // Do NOT send a redundant "Tell me a story about…" text turn here — it
+      // would sit in the server's receive buffer until the first chapter finishes,
+      // then trigger a second generate_story call as if the child asked again.
     }, 500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

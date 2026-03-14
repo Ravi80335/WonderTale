@@ -55,7 +55,7 @@ Deploy-CloudRunService `
     -Cpu 1 `
     -Memory "1Gi" `
     -Concurrency 10 `
-    -MinInstances 1 `
+    -MinInstances 0 `
     -MaxInstances 2
 
 $serviceUrl = Get-CloudRunServiceUrl -Config $config

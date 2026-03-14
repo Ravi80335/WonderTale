@@ -127,9 +127,7 @@ $env:GOOGLE_API_KEY = "..."
 $env:R2_ACCOUNT_ID = "..."
 $env:R2_ACCESS_KEY_ID = "..."
 $env:R2_SECRET_ACCESS_KEY = "..."
-$env:R2_PUBLIC_DOMAIN = "assets.example.com"
-
-# Optional. Only set this if your R2 setup requires it.
+$env:R2_PUBLIC_DOMAIN = "https://pub-<id>.r2.dev"
 $env:R2_ENDPOINT_URL = "https://<accountid>.r2.cloudflarestorage.com"
 
 # Optional. If omitted, the scripts generate a password and store it in Secret Manager.

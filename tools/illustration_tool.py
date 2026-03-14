@@ -137,8 +137,63 @@ def _build_image_prompt(
         f"Scene {segment_index + 1}: {scene_snippet} "
         f"Style: magical, warm colors, whimsical, age-appropriate, "
         f"no text or letters in the image, soft pastel palette, dreamlike. "
-        f"Square format (1:1 aspect ratio), full scene centered in frame."
+        f"Square canvas. No borders, no white margins, no padding, no vignette, "
+        f"no letterboxing. Scene fills the entire image edge-to-edge, full bleed."
     )
+
+
+def _trim_whitespace(image_data: bytes) -> bytes:
+    """
+    Auto-crop near-white borders from a generated illustration, then resize
+    back to the original dimensions so the image stays full-bleed.
+
+    Uses Pillow if installed. Gracefully returns the original bytes unchanged
+    if Pillow is unavailable, if no significant padding is detected, or if any
+    unexpected error occurs.
+    """
+    try:
+        from PIL import Image, ImageChops
+        import io
+
+        img = Image.open(io.BytesIO(image_data)).convert("RGB")
+        w, h = img.size
+
+        # Diff against a pure-white background; amplify so near-white (<= 240)
+        # counts as a border pixel rather than meaningful content.
+        bg = Image.new("RGB", (w, h), (255, 255, 255))
+        diff = ImageChops.difference(img, bg)
+        diff = diff.point(lambda x: 0 if x < 15 else 255)
+        bbox = diff.getbbox()  # smallest box enclosing non-zero pixels
+
+        if not bbox:
+            return image_data  # entirely white — nothing to trim
+
+        left, top, right, bottom = bbox
+        threshold_px = min(w, h) * 0.015  # ignore sub-pixel rounding noise
+        has_padding = (
+            left > threshold_px
+            or top > threshold_px
+            or (w - right) > threshold_px
+            or (h - bottom) > threshold_px
+        )
+
+        if not has_padding:
+            return image_data  # no significant whitespace
+
+        cropped = img.crop(bbox)
+        # Stretch back to original square — fills edge-to-edge, no white borders
+        final = cropped.resize((w, h), Image.LANCZOS)
+        buf = io.BytesIO()
+        final.save(buf, format="PNG")
+        trimmed = buf.getvalue()
+        print(f"[Illustrator] ✂️  Trimmed whitespace — {len(image_data):,} → {len(trimmed):,} bytes")
+        return trimmed
+
+    except ImportError:
+        pass  # Pillow not installed — return as-is
+    except Exception:
+        pass  # unexpected error — return original unchanged
+    return image_data
 
 
 async def generate_and_queue_illustration(
@@ -198,6 +253,7 @@ async def generate_and_queue_illustration(
                     alt_text = part.text.strip()
 
         if image_data:
+            image_data = _trim_whitespace(image_data)
             is_r2_ok = False
             r2_key = None
             r2_url = None

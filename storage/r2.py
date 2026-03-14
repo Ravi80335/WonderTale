@@ -108,8 +108,9 @@ def upload_image(key: str, data: bytes, mime_type: str = "image/png") -> bool:
             Key=key,
             Body=data,
             ContentType=mime_type,
-            # Objects are publicly accessible via the custom domain
-            # (bucket itself is set as public in R2 dashboard)
+            # Illustrations are content-addressed (key includes user/story/segment).
+            # Mark immutable so browsers and CDN edge nodes cache indefinitely.
+            CacheControl="public, max-age=31536000, immutable",
         )
         logger.debug("R2 upload OK [key=%s size=%d]", key, len(data))
         return True

@@ -1,16 +1,10 @@
 // WonderTale — Subscription REST API Client
-// Follows the same pattern as src/lib/api.ts
+// Subscription status is fetched via GET /api/profiles/{user_id}.
+// This module handles tier activation and cancellation only.
 
 import type { SubscriptionInfo, SubscriptionTier } from '../types/subscription';
 
 const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000/api';
-
-export async function getSubscription(userId: string): Promise<SubscriptionInfo | null> {
-  const res = await fetch(`${BASE}/subscriptions/${userId}`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`getSubscription failed: ${res.status}`);
-  return res.json();
-}
 
 export async function activateTrial(
   userId: string,

@@ -1,9 +1,9 @@
-import type { ChildProfile, RecentStory, StoryChoiceOption, QuizQuestion } from '../types';
+import type { ChildProfile, RecentStory, StoryChoiceOption, QuizQuestion, QuizProgressEntry } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 /**
- * Get profile for a given user ID
+ * Get profile for a given user ID, including subscription status.
  */
 export async function getProfile(userId: string): Promise<ChildProfile | null> {
   const res = await fetch(`${API_BASE}/profiles/${userId}`);
@@ -17,8 +17,8 @@ export async function getProfile(userId: string): Promise<ChildProfile | null> {
  */
 export async function updateProfile(userId: string, profile: ChildProfile): Promise<void> {
   const res = await fetch(`${API_BASE}/profiles/${userId}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(profile),
   });
   if (!res.ok) throw new Error(`API Error: ${res.status}`);
@@ -41,9 +41,12 @@ export async function listStories(userId: string): Promise<RecentStory[]> {
 }
 
 /**
- * Get full story details for replay
+ * Get full story details for replay, including saved quiz progress.
  */
-export async function getStoryDetails(userId: string, storyId: string): Promise<{
+export async function getStoryDetails(
+  userId: string,
+  storyId: string,
+): Promise<{
   id: string;
   title: string;
   summary: string;
@@ -57,6 +60,7 @@ export async function getStoryDetails(userId: string, storyId: string): Promise<
   choices: StoryChoiceOption[];
   quiz: QuizQuestion[];
   research: { topic: string; facts: string[] } | null;
+  quizProgress: QuizProgressEntry[];
 }> {
   const res = await fetch(`${API_BASE}/stories/${userId}/${storyId}`);
   if (!res.ok) throw new Error(`API Error: ${res.status}`);
@@ -68,7 +72,7 @@ export async function getStoryDetails(userId: string, storyId: string): Promise<
  */
 export async function deleteStory(storyId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/stories/${storyId}`, {
-    method: 'DELETE',
+    method: "DELETE",
   });
   if (!res.ok) throw new Error(`API Error: ${res.status}`);
 }

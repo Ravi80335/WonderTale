@@ -193,6 +193,7 @@ function Ensure-ServiceAccount {
         gcloud projects add-iam-policy-binding $Config.ProjectId `
             --member "serviceAccount:$serviceAccountEmail" `
             --role $role `
+            --condition=None `
             --quiet | Out-Null
         Assert-GcloudSuccess "gcloud projects add-iam-policy-binding $role"
     }

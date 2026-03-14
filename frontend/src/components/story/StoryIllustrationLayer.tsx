@@ -12,6 +12,8 @@ interface Props {
   indicatorTotal?: number;
   /** Shows grab cursor when multiple chapters are available */
   swipeable?: boolean;
+  /** HTTP URLs of other chapters to preload so swipe is instant (skips data: URIs) */
+  preloadUrls?: string[];
 }
 
 export default function StoryIllustrationLayer({
@@ -20,6 +22,7 @@ export default function StoryIllustrationLayer({
   indicatorIndex = 1,
   indicatorTotal = 0,
   swipeable = false,
+  preloadUrls,
 }: Props) {
   return (
     <>
@@ -39,6 +42,21 @@ export default function StoryIllustrationLayer({
           cursor: swipeable ? 'grab' : undefined,
         }}
       />
+
+      {/* Hidden preload images — warm the browser cache for adjacent chapters so
+          swiping between chapters is instant rather than triggering a network fetch. */}
+      {preloadUrls?.map((url) =>
+        url && !url.startsWith('data:') ? (
+          <img
+            key={url}
+            src={url}
+            alt=""
+            aria-hidden
+            style={{ position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
+          />
+        ) : null,
+      )}
+
       {indicatorTotal > 1 && (
         <div
           style={{

@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import StreamingWord from './StreamingWord';
 import MagicCursor from './MagicCursor';
 import type { WordEmotion } from "../../types";
+import { useAuth } from "../../context/AuthContext";
 
 interface Props {
   currentSlideText: string;
@@ -123,6 +124,7 @@ export default function StoryTextPanel({
   isEmptyWaiting = false,
   forceCursorVisible = false,
 }: Props) {
+  const { profile } = useAuth();
   const textScrollRef = useRef<HTMLDivElement | null>(null);
   const parsedWords = parseWordsWithMarkers(currentSlideText);
   const visibleWords = parsedWords.slice(0, typedCount);
@@ -163,7 +165,7 @@ export default function StoryTextPanel({
         backdropFilter: "blur(3px)",
         WebkitBackdropFilter: "blur(3px)",
         zIndex: "var(--wt-z-text-panel)" as unknown as number,
-        maxHeight: "60vh",
+        maxHeight: profile?.age < 8 ? "50vh" : "60vh",
         paddingTop: 0,
         paddingLeft: 8,
         paddingRight: 8,
@@ -240,7 +242,7 @@ export default function StoryTextPanel({
             style={{
               display: "flex",
               justifyContent: "center",
-              height: "60vh",
+              height: profile?.age < 8 ? "50vh" : "60vh",
               overflowY: "scroll",
               scrollbarWidth: "none",
               msOverflowStyle: "none",
@@ -265,7 +267,7 @@ export default function StoryTextPanel({
                   width: "min(100%, 340px)",
                   // maxWidth: 340,
                   margin: "0 auto",
-                  paddingTop: 16,
+                  paddingTop: profile?.age < 8 ? 64 : 16,
                   paddingBottom: 0,
                   textAlign: "left",
                   whiteSpace: "normal",

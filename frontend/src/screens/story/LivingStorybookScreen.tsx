@@ -27,7 +27,7 @@ import { useAudioCapture } from "../../hooks/useAudioCapture";
 import { useDiscoverCompanion } from "../../hooks/useDiscoverCompanion";
 import type { AmbientScene, ChapterData, QuizProgressEntry } from "../../types";
 import { useStoryMessages } from "../../hooks/useStoryMessages";
-import { getQuizProgress, saveQuizAnswer } from "../../lib/quizApi";
+import { saveQuizAnswer } from "../../lib/quizApi";
 
 // How many words to advance per tick, and how many ms between ticks
 const WORD_INTERVAL_MS = 120;
@@ -61,6 +61,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     currentStoryTopic,
     storyIllustrations,
     storyChapters,
+    savedQuizProgress,
   } = useApp();
 
   const { isConnected, sessionMode, sendText, sendAudio, stopAudio, setMessageHandler, startSession, sendResumeContext, isThinking, isAgentSpeaking } =
@@ -114,24 +115,25 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
     setCompanionInnocence,
   } = useDiscoverCompanion({ showDiscover, quizQuestions, discoverQuestionIdx });
 
-  // ── Quiz progress — persists across panel open/close for this session ────────
+  // ── Quiz progress — seeded from AppContext (populated by replay callers) ─────
   useEffect(() => {
-    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
-    getQuizProgress(activeStoryRouteId).then((entries) => {
-      const map: Record<number, QuizProgressEntry> = {};
-      for (const e of entries) map[e.question_idx] = e;
-      setQuizProgress(map);
-    });
-  }, [activeStoryRouteId]);
+    if (savedQuizProgress.length === 0) return;
+    const map: Record<number, QuizProgressEntry> = {};
+    for (const e of savedQuizProgress) map[e.question_idx] = e;
+    setQuizProgress(map);
+  }, [savedQuizProgress]);
 
-  const handleQuizAnswer = useCallback((questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => {
-    setQuizProgress((prev) => ({
-      ...prev,
-      [questionIdx]: { question_idx: questionIdx, selected_idx: selectedIdx, is_correct: isCorrect, revealed, answered_at: null },
-    }));
-    if (!activeStoryRouteId || activeStoryRouteId === "live") return;
-    saveQuizAnswer(activeStoryRouteId, questionIdx, selectedIdx, isCorrect, revealed);
-  }, [activeStoryRouteId]);
+  const handleQuizAnswer = useCallback(
+    (questionIdx: number, selectedIdx: number, isCorrect: boolean, revealed: boolean) => {
+      setQuizProgress((prev) => ({
+        ...prev,
+        [questionIdx]: { question_idx: questionIdx, selected_idx: selectedIdx, is_correct: isCorrect, revealed, answered_at: null },
+      }));
+      if (!activeStoryRouteId || activeStoryRouteId === "live") return;
+      saveQuizAnswer(activeStoryRouteId, questionIdx, selectedIdx, isCorrect, revealed);
+    },
+    [activeStoryRouteId],
+  );
 
   // ── Chapter tracking — slides accumulate across continuations ─────────────
   // Each chapter records where it starts in the flat `slides` array plus its
@@ -213,12 +215,9 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
   useEffect(() => {
     if (!isReplay || storySegments.length === 0 || hasHydratedReplayRef.current) return;
-
-    // During page refresh, storySegments is set before storyChapters/storyIllustrations are populated
-    // by useRouteScreenSync. Wait until they have values to avoid hydrating empty chapters.
-    // If a story truly has no illustrations, this might loop forever, but WonderTale stories always
-    // have at least a thumbnail, so storyIllustrations will have at least 1 item.
-    if (storyIllustrations.length === 0) return;
+    // Note: do NOT gate on storyIllustrations.length here. Hydrate sets all AppContext
+    // values in one batch, so storyIllustrations may legitimately be [] for older stories
+    // without saved illustrations. The chapter rebuild below handles that case gracefully.
 
     hasHydratedReplayRef.current = true;
     startedAsReplayRef.current = true;
@@ -292,45 +291,44 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   // ── WebSocket message handler ────────────────────────────────────────────────
   // Extracted into useStoryMessages — owns transcription accumulation state.
 
-  const { handleMessage, transcriptions, lastTurnTranscription, clearTranscriptions } =
-    useStoryMessages({
-      slidesRef,
-      chaptersRef,
-      currentSlideIdxRef,
-      currentChapterIdxRef,
-      hasContentRef,
-      isPausedRef,
-      showInterruptionRef,
-      storyDoneRef,
-      showChapterTransitionTextRef,
-      savedLatestSlideIdxRef,
-      setSlides,
-      setCurrentSlideIdx,
-      setCurrentChapterIdx,
-      setTypedCount,
-      setChapters,
-      setIsPaused,
-      setShowInterruption,
-      setShowChoice,
-      setStoryDone,
-      setShowEndButton,
-      setImageLoading,
-      setChapterTransitionText,
-      setChapterTransitionTypedCount,
-      setShowChapterTransitionText,
-      isReplay,
-      currentResearchFact,
-      quizQuestions,
-      setStoryBookState,
-      setCurrentResearchFact,
-      setStorySegments,
-      setStoryChoices,
-      setQuizQuestions,
-      setActiveStoryRouteId,
-      stopAudio,
-      handleSubscriptionUpdate,
-      onFirstContent,
-    });
+  const { handleMessage, transcriptions, lastTurnTranscription, clearTranscriptions } = useStoryMessages({
+    slidesRef,
+    chaptersRef,
+    currentSlideIdxRef,
+    currentChapterIdxRef,
+    hasContentRef,
+    isPausedRef,
+    showInterruptionRef,
+    storyDoneRef,
+    showChapterTransitionTextRef,
+    savedLatestSlideIdxRef,
+    setSlides,
+    setCurrentSlideIdx,
+    setCurrentChapterIdx,
+    setTypedCount,
+    setChapters,
+    setIsPaused,
+    setShowInterruption,
+    setShowChoice,
+    setStoryDone,
+    setShowEndButton,
+    setImageLoading,
+    setChapterTransitionText,
+    setChapterTransitionTypedCount,
+    setShowChapterTransitionText,
+    isReplay,
+    currentResearchFact,
+    quizQuestions,
+    setStoryBookState,
+    setCurrentResearchFact,
+    setStorySegments,
+    setStoryChoices,
+    setQuizQuestions,
+    setActiveStoryRouteId,
+    stopAudio,
+    handleSubscriptionUpdate,
+    onFirstContent,
+  });
 
   // ── Register message handler — flush buffered events from transition screen ──
 
@@ -613,7 +611,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   const isCurrentSlideTyping = typedCount < slideWords.length;
   const isChapterTransitionActive = showChapterTransitionText && currentSlideIdx >= slides.length;
   const transitionWords = chapterTransitionText.split(/\s+/).filter(Boolean);
-  const panelSlideText = isChapterTransitionActive ? chapterTransitionText : (slides[currentSlideIdx] ?? "");
+  const panelSlideText = isChapterTransitionActive ? chapterTransitionText : slides[currentSlideIdx] ?? "";
   const panelTypedCount = isChapterTransitionActive ? chapterTransitionTypedCount : typedCount;
   const progressPct = slides.length > 0 ? Math.min(100, ((currentSlideIdx + typedCount / Math.max(slideWords.length, 1)) / slides.length) * 100) : 0;
 
@@ -723,6 +721,7 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
         indicatorIndex={activeDotIndex}
         indicatorTotal={dotIndicatorTotal}
         swipeable={validChapters.length > 1}
+        preloadUrls={chapters.map((ch) => ch.illustrationUrl ?? "").filter(Boolean)}
       />
 
       {/* z5: Ambient particles */}

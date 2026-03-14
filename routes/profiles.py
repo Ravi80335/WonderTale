@@ -10,19 +10,22 @@ from typing import Any
 
 import db
 from db import crud
+from subscriptions import crud as sub_crud, SubscriptionService
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
 
 @router.get("/{user_id}")
 async def get_profile(user_id: str, session: AsyncSession = Depends(db.get_db_session)) -> dict[str, Any]:
-    """Get a child profile by user ID."""
+    """Get a child profile by user ID, including current subscription status."""
     if not db.is_available():
         raise HTTPException(status_code=503, detail="Database persistence disabled")
 
     profile = await crud.get_profile(session, user_id)
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
+
+    sub = await sub_crud.get_subscription(session, user_id)
 
     return {
         "id": profile.user_id,
@@ -32,6 +35,7 @@ async def get_profile(user_id: str, session: AsyncSession = Depends(db.get_db_se
         "companionName": profile.companion_name,
         "accessibility": profile.accessibility,
         "progress": profile.progress,
+        "subscription": SubscriptionService.to_dict(sub) if sub else None,
     }
 
 

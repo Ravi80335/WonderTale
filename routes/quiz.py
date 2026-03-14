@@ -1,11 +1,11 @@
 """
 WonderTale — Quiz Progress REST API
 
-Save and retrieve per-question quiz answers for a story session.
+Save per-question quiz answers for a story session.
+Quiz progress retrieval is included in GET /api/stories/{user_id}/{story_id}.
 """
 
 import uuid
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -49,18 +49,3 @@ async def save_answer(
     )
 
 
-@router.get("/{story_id}/progress")
-async def get_progress(
-    story_id: str,
-    session: AsyncSession = Depends(db.get_db_session),
-) -> list[dict[str, Any]]:
-    """Return all saved quiz answers for a story."""
-    if not db.is_available():
-        return []
-
-    try:
-        sid = uuid.UUID(story_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid story ID")
-
-    return await crud.get_quiz_progress(session, story_id=sid)

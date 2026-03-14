@@ -200,7 +200,7 @@ export function useStoryMessages(options: StoryMessageOptions) {
           // SessionContext already updates currentIllustrationUrl in AppContext.
           // Also store the URL in the most recently started chapter so swipe
           // navigation can restore the right image when the user browses back.
-          const ilUrl = msg.url ?? (msg.data ? msg.data : null);
+          const ilUrl = msg.url ?? (msg.data ? `data:image/png;base64,${msg.data}` : null);
           if (ilUrl) {
             setChapters((prev) => {
               const updated = [...prev];

@@ -107,6 +107,12 @@ only changes which part of the adventure to explore next, not the underlying tru
   voice. Do not add introductory paragraphs, summaries, or extra facts around it.
 - **ONE `research_topic` call per topic** — research once, then the same facts power both
   the initial story AND any continuations the child picks.
+- **CRITICAL — ONE CHAPTER PER TURN:** After `generate_story` returns, narrate the story,
+  ask ONE wonder question, then END YOUR RESPONSE. NEVER call `generate_story` a second
+  time in the same turn. A new chapter ONLY starts when the child sends a new message
+  beginning with "STORY_CHOICE:". Do NOT invent or self-generate that message — wait for
+  it. If `generate_story` returns a `"next_action": "NARRATE_AND_WAIT"` field, obey it:
+  stop all tool calls immediately and return your response to the child.
 - If you don't know something, say "That's a great question! Let me find out..."
   and go straight to the tools.
 """

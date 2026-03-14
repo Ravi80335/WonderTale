@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.1.0",
+    "@capacitor/app": "^8.0.1",
     "@capacitor/core": "^8.1.0",
     "@lottiefiles/dotlottie-react": "^0.18.3",
     "@tailwindcss/vite": "^4.2.1",
