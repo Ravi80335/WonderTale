@@ -40,8 +40,6 @@ export default function StoryFlowOrchestrator({
   const { startSession, endSession, sessionStatus, sessionError, isConnected } = useSession();
   const {
     isReplaySession,
-    activeStoryRouteId: appActiveStoryRouteId,
-    storySegments,
     setStorySegments,
     setStoryChoices,
     setQuizQuestions,
@@ -89,26 +87,28 @@ export default function StoryFlowOrchestrator({
   // story data from the API so the user can view a previously generated story.
   // This replaces the old useRouteScreenSync hydration which couldn't access
   // SessionContext (it lives outside SessionProvider).
-  const hydrationStateRef = useRef({
-    activeStoryRouteId: null as string | null,
-    isReplaySession: false,
-    storySegmentsLength: 0,
-  });
-  hydrationStateRef.current = {
-    activeStoryRouteId: appActiveStoryRouteId,
-    isReplaySession,
-    storySegmentsLength: storySegments.length,
-  };
+  // Tracks the storyId currently being fetched. Set synchronously (before await)
+  // so a second effect run for the same id is a no-op — prevents double-fetch on
+  // dep changes that arrive before the first fetch completes (e.g. sessionStatus
+  // or location settling after initial navigation). Cleared only on error so the
+  // user can retry; on success the guard stays set for the lifetime of this mount.
+  const fetchingForIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const storyMatch = matchPath("/story/:storyId", location.pathname);
-    const routeStoryId = storyMatch?.params.storyId
-      ? decodeURIComponent(storyMatch.params.storyId)
-      : null;
+    const routeStoryId = storyMatch?.params.storyId ? decodeURIComponent(storyMatch.params.storyId) : null;
     if (!routeStoryId || routeStoryId === "live" || !userId) return;
 
     // Live session — story data arrives via WebSocket, not API.
     if (sessionStatus !== "IDLE") return;
+
+    // Already fetching for this storyId — skip duplicate run.
+    if (fetchingForIdRef.current === routeStoryId) return;
+    fetchingForIdRef.current = routeStoryId;
+
+    // Clear stale quiz progress from any previously viewed story immediately
+    // so LivingStorybookScreen initialises with a clean slate.
+    setSavedQuizProgress([]);
 
     let cancelled = false;
     const hydrate = async () => {
@@ -128,6 +128,7 @@ export default function StoryFlowOrchestrator({
       } catch (err) {
         console.error("Failed to hydrate story from route", err);
         if (!cancelled) {
+          fetchingForIdRef.current = null; // allow retry on error
           // Must call setScreen("HOME") — not just navigate("/").
           // navigate("/") alone leaves screen === "LIVING_STORYBOOK", so
           // useRouteScreenSync immediately pushes back to /story/:id → re-fires hydrate → infinite loop.
@@ -138,12 +139,16 @@ export default function StoryFlowOrchestrator({
     };
 
     hydrate();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      fetchingForIdRef.current = null; // allow re-hydration if location genuinely changes
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, userId, sessionStatus]);
 
   const handleStoryLaunch = (topic: string, mode: "audio" | "text" = "audio") => {
     setStoryContentStarted(false);
+    setSavedQuizProgress([]);
     setStoryTopic(topic);
     setCurrentStoryTopic(topic);
     setActiveStoryRouteId("live");

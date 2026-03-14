@@ -39,7 +39,12 @@ export function useRouteScreenSync(screen: AppScreen) {
     }
 
     if (screen === "LIVING_STORYBOOK") {
-      const routeId = activeStoryRouteId ?? "live";
+      // If activeStoryRouteId isn't set yet (e.g. page refresh where effect 1 and effect 2
+      // fire before the setActiveStoryRouteId update is committed), fall back to the storyId
+      // already in the URL rather than navigating to /story/live — that would cancel any
+      // in-flight hydrate and leave the screen empty.
+      const currentStoryMatch = matchPath("/story/:storyId", location.pathname);
+      const routeId = activeStoryRouteId ?? currentStoryMatch?.params.storyId ?? "live";
       const target = `/story/${encodeURIComponent(routeId)}`;
       if (location.pathname !== target) navigate(target, { replace: true });
       return;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { App as CapApp } from '@capacitor/app';
 import { useApp } from './context/AppContext';
 import heroIllustration from './assets/hero-illustration.jpg';
 import { WELCOME_BG_POSITION } from './screens/onboarding/OnboardingFlow';
@@ -30,10 +31,20 @@ export default function AppRouter() {
   } = useApp();
   const [heroBgPos, setHeroBgPos] = useState(WELCOME_BG_POSITION);
   const [heroBgViewportHeight, setHeroBgViewportHeight] = useState<number | null>(null);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
 
   const isHeroBgVisible = screen === "ONBOARDING";
 
   useRouteScreenSync(screen);
+
+  // Android hardware back button — always confirm exit (app uses custom screen
+  // state routing, so browser history entries don't map reliably to app screens).
+  useEffect(() => {
+    const listener = CapApp.addListener('backButton', () => {
+      setShowExitConfirm((prev) => !prev);
+    });
+    return () => { listener.then((h) => h.remove()); };
+  }, []);
 
   const handleParentPass = () => setScreen("PARENT_DASHBOARD");
 
@@ -204,6 +215,77 @@ export default function AppRouter() {
       </AnimatePresence>
 
       <CurtainTransition />
+
+      {/* Android back-button exit confirmation */}
+      <AnimatePresence>
+        {showExitConfirm && (
+          <motion.div
+            key="exit-confirm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            style={{
+              position: "fixed", inset: 0, zIndex: 200,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              padding: "0 28px",
+              background: "rgba(10,4,26,0.6)",
+              backdropFilter: "blur(4px)",
+            }}
+            onClick={() => setShowExitConfirm(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.88, y: 20, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.88, y: 20, opacity: 0 }}
+              transition={{ duration: 0.25, ease: [0.25, 0.46, 0.45, 0.94] }}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "var(--wt-bg-surface)",
+                border: "1px solid rgba(255,248,240,0.1)",
+                borderRadius: "var(--wt-radius-lg)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+                padding: "28px 24px 24px",
+                maxWidth: 300, width: "100%",
+                display: "flex", flexDirection: "column", alignItems: "center", gap: 16,
+                textAlign: "center",
+              }}
+            >
+              <p style={{ fontFamily: "var(--wt-font-primary)", fontSize: 17, fontWeight: 600, color: "var(--wt-text-primary)", margin: 0, lineHeight: 1.4 }}>
+                Leave WonderTale?
+              </p>
+              <p style={{ fontFamily: "var(--wt-font-primary)", fontSize: 14, color: "var(--wt-text-muted)", margin: 0, lineHeight: 1.5 }}>
+                Your stories are saved and ready when you come back!
+              </p>
+              <div style={{ display: "flex", gap: 10, width: "100%" }}>
+                <button
+                  onClick={() => setShowExitConfirm(false)}
+                  style={{
+                    flex: 1, fontFamily: "var(--wt-font-primary)", fontSize: 15, fontWeight: 600,
+                    color: "var(--wt-text-primary)", background: "rgba(255,248,240,0.08)",
+                    border: "1px solid rgba(255,248,240,0.12)", borderRadius: "var(--wt-radius-md)",
+                    padding: "12px 0", cursor: "pointer",
+                  }}
+                >
+                  Stay
+                </button>
+                <button
+                  onClick={() => CapApp.exitApp()}
+                  style={{
+                    flex: 1, fontFamily: "var(--wt-font-primary)", fontSize: 15, fontWeight: 700,
+                    color: "var(--wt-text-on-accent)", background: "var(--wt-accent-gold)",
+                    border: "none", borderRadius: "var(--wt-radius-md)",
+                    padding: "12px 0", cursor: "pointer",
+                    boxShadow: "var(--wt-glow-gold)",
+                  }}
+                >
+                  Exit
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

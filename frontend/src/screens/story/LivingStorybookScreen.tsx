@@ -215,12 +215,9 @@ export default function LivingStorybookScreen({ onStoryEnd, onFirstContent }: Pr
   // Without this, slides initialized as [] can remain empty even after AppContext gets hydrated.
   useEffect(() => {
     if (!isReplay || storySegments.length === 0 || hasHydratedReplayRef.current) return;
-
-    // During page refresh, storySegments is set before storyChapters/storyIllustrations are populated
-    // by useRouteScreenSync. Wait until they have values to avoid hydrating empty chapters.
-    // If a story truly has no illustrations, this might loop forever, but WonderTale stories always
-    // have at least a thumbnail, so storyIllustrations will have at least 1 item.
-    if (storyIllustrations.length === 0) return;
+    // Note: do NOT gate on storyIllustrations.length here. Hydrate sets all AppContext
+    // values in one batch, so storyIllustrations may legitimately be [] for older stories
+    // without saved illustrations. The chapter rebuild below handles that case gracefully.
 
     hasHydratedReplayRef.current = true;
     startedAsReplayRef.current = true;
